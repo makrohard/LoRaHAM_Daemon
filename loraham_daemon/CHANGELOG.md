@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.3
 
 - A host without the lgpio headers (Debian 13 on a PC) now builds the daemon for the USB stick presets; it does
   not link lgpio and refuses the SPI presets at start with `[GPIO] refused: ...` (exit 4). Builds with lgpio are
