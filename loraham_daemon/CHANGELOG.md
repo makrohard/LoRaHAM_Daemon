@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Build change:** RadioLib 8.0.0-94-g8b0625a2 (`8b0625a2c1cf`, was `72be77dafe64`); a source build needs that
+  checkout (`docs/hardware.md`). Protocol, settings and their values are unchanged.
+- SX1262: the image calibration now runs again when the radio switches between LoRa and FSK, not only at the
+  first start (RadioLib #1949): one more command at each switch, no transmission.
+
 ## 1.7.3
 
 - A host without the lgpio headers (Debian 13 on a PC) now builds the daemon for the USB stick presets; it does
