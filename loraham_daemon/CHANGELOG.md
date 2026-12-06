@@ -1,11 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.7.4
 
-- **Build change:** RadioLib 8.0.0-94-g8b0625a2 (`8b0625a2c1cf`, was `72be77dafe64`); a source build needs that
-  checkout (`docs/hardware.md`). Protocol, settings and their values are unchanged.
-- SX1262: the image calibration now runs again when the radio switches between LoRa and FSK, not only at the
-  first start (RadioLib #1949): one more command at each switch, no transmission.
+- **Build change:** RadioLib 8.0.0-94-g8b0625a2 (`8b0625a2c1cf`, was `72be77dafe64`); a source build needs this
+  checkout (`docs/hardware.md`). SX1262 recalibrates the image at each LoRa/FSK switch (#1949); settings unchanged.
 
 ## 1.7.3
 
