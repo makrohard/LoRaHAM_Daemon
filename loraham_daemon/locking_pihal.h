@@ -63,11 +63,8 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
     }
 
     ~LockingPiHal() override {
-        /* Free the GPIO lines here, while the radio is torn down: the daemon
-         * releases its pin locks and its instance lock right after this, and a
-         * new instance that gets them must find the lines free. Left to the
-         * process exit, the lines stay claimed past both releases and the new
-         * instance's first claim fails busy. */
+        /* Release this HAL's GPIO claims before the daemon releases its pin and
+         * instance locks. */
         LockingPiHal::term();
         if (_lockFd >= 0) {
             /* Best-effort at teardown; the kernel releases the lock on close. */
