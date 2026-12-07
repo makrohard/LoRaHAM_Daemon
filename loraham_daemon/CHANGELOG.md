@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The German README (`README.de.md`) is removed; `README.md` is the one README.
+
 ## 1.7.5
 
 - At a stop the daemon frees its GPIO lines before it releases its pin and instance locks (until now it held them

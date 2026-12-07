@@ -1,7 +1,5 @@
 # LoRaHAM_Daemon - Device Driver
 
-*Deutsch: [README.de.md](README.de.md)*
-
 **LoRaHAM_Daemon is the hardware driver for LoRa radios on Linux.** It owns the radio chip and
 exposes it on UNIX sockets, so an application can send, receive and configure the radio without
 touching the hardware itself — LoRa on single-board computers and PCs, for amateur radio.
