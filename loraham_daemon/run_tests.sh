@@ -75,6 +75,7 @@ test_binaries=(
   "$TEST_DIR/test_daemon_led"
   "$TEST_DIR/test_locking_pihal"
   "$TEST_DIR/test_hal_gpio_failclosed"
+  "$TEST_DIR/test_hal_gpio_release"
   "$TEST_DIR/test_spi_kernel_cs"
   "$TEST_DIR/test_instance_lock"
   "$TEST_DIR/test_instance_id"
@@ -710,6 +711,32 @@ build_one_hal_gpio_failclosed_test() {
     "${radiolib_libs[@]}"
 }
 
+build_one_hal_gpio_release_test() {
+  local src="$1"
+  local out="$2"
+
+  # Fake lgpio with per-line ownership (the test supplies every body), and the
+  # real shutdown path: daemon_radio_runtime.cpp with the real pin locks. The
+  # rest of the daemon it calls is stubbed in the test.
+  if [[ "${#radiolib_cflags[@]}" -eq 0 ]]; then
+    if ! find_radiolib; then
+      echo "ERROR: RadioLib not found for HAL GPIO release test." >&2
+      exit 1
+    fi
+  fi
+
+  build_one_cpp_sources \
+    "$out" \
+    -I"$TEST_DIR/fakes" \
+    "${radiolib_cflags[@]}" \
+    "$src" \
+    "$SCRIPT_DIR/daemon_radio_runtime.cpp" \
+    "$SCRIPT_DIR/daemon_gpio_lock.cpp" \
+    "$SCRIPT_DIR/radio_health.cpp" \
+    "$SCRIPT_DIR/daemon_stats.cpp" \
+    "${radiolib_libs[@]}"
+}
+
 build_one_radio_tx_limit_test() {
   local src="$1"
   local out="$2"
@@ -1330,6 +1357,7 @@ build_tests() {
   build_one_locking_pihal_test "$TEST_DIR/test_locking_pihal.cpp" "$TEST_DIR/test_locking_pihal"
   build_one_hal_gpio_failclosed_test "$TEST_DIR/test_hal_gpio_failclosed.cpp" "$TEST_DIR/test_hal_gpio_failclosed"
   build_one_hal_gpio_failclosed_test "$TEST_DIR/test_spi_kernel_cs.cpp" "$TEST_DIR/test_spi_kernel_cs"
+  build_one_hal_gpio_release_test "$TEST_DIR/test_hal_gpio_release.cpp" "$TEST_DIR/test_hal_gpio_release"
   build_one_instance_lock_test "$TEST_DIR/test_instance_lock.cpp" "$TEST_DIR/test_instance_lock"
   build_one_cpp_sources "$TEST_DIR/test_instance_id" "$TEST_DIR/test_instance_id.cpp" "$SCRIPT_DIR/daemon_band.cpp"
   build_one_cpp_sources "$TEST_DIR/test_usb_wait" "$TEST_DIR/test_usb_wait.cpp" "$SCRIPT_DIR/daemon_usb_wait.cpp" "$SCRIPT_DIR/radio_health.cpp"

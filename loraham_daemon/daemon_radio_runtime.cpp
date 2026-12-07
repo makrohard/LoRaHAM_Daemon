@@ -79,6 +79,9 @@ static void radio_controller_shutdown(RadioController *ctrl)
     ctrl->mod.reset();
     daemon_debug_band(tag, "releasing HAL");
     ctrl->hal_ctl = nullptr;
+    /* Destroying the HAL frees the GPIO lines; the pin locks and the instance
+     * lock are released only after this (daemon_radio_shutdown_cleanup(),
+     * daemon_shutdown_cleanup()). */
     ctrl->hal.reset();
 
     ctrl->health = RADIO_HEALTH_UNINITIALIZED;

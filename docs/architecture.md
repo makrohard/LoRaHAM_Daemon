@@ -98,6 +98,7 @@ On shutdown, only the selected radio's sockets and client slots are cleaned up â
 band per process, frozen at startup. In the async TX worker, queued jobs that have not started
 are discarded and new queued submissions are rejected, while a job that was already dequeued is
 allowed to finish. The instance lock is released last, after all sockets are closed and unlinked.
+The radio's HAL frees its GPIO lines before the pin locks and the instance lock are released.
 
 ## Radio hardware and runtime
 

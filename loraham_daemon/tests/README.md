@@ -225,6 +225,9 @@ Multi-instance (split per-band) operation:
   detached stays legal, because every TX detaches and reinstalls it; and the failure message of each per-pin
   lgpio operation names the lgpio call, the pin and lgpio's error text and code, at startup and once operational. Injects lgpio failures through
   `tests/fakes/lgpio.h`, so no library and no hardware are involved)
+- `test_hal_gpio_release` (restart race: a destroyed HAL frees its GPIO lines, so a restart that got the
+  locks claims them without a busy abort, and `daemon_radio_shutdown_cleanup()` closes the GPIO chip
+  handle while every pin lock is still held; fake lgpio with one owner per line, as in the kernel)
 - `test_runtime_lockdir` (trusted lock-directory/file validation: missing, symlink, non-directory, group/world-writable, non-root-owner-when-required, regular-file and non-regular/symlink lock files, and override-mode directory creation)
 - `test_stdout_stamp` (UTC timestamps on the log: a line built from SIX printf calls comes out as
   ONE stamped line -- which is why this is a stream wrapper and not a stamped printf -- stderr is
