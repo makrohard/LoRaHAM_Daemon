@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.5
+
+- At a stop the daemon frees its GPIO lines before it releases its pin and instance locks (until now it held them
+  until the process exited).
+
 ## 1.7.4
 
 - **Build change:** RadioLib 8.0.0-94-g8b0625a2 (`8b0625a2c1cf`, was `72be77dafe64`); a source build needs this
