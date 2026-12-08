@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The German README (`README.de.md`) is removed; `README.md` is the one README.
+- The German README (`README.de.md`) is removed; the English `README.md` stays.
 
 ## 1.7.5
 
