@@ -93,16 +93,19 @@ int main(void)
     expect("/tmp, another user: send_lora_config sends nothing", nothing_received(lc));
 
     /* config_query reads with no timeout of its own: a child, ended by alarm
-     * or by the kill below, so a connected run cannot hang the test. */
+     * or by the kill below, so a connected run cannot hang the test. A failed
+     * fork (-1) is never signalled: kill(-1) reaches every process of the user. */
     pid_t qp = fork();
     if (qp == 0) {
         char q[64];
         alarm(5);
         _exit(config_query("GET STATUS\n", q, sizeof(q)) == -1 ? 0 : 1);
     }
-    expect("/tmp, another user: config_query sends nothing", nothing_received(lc));
-    kill(qp, SIGKILL);
-    waitpid(qp, NULL, 0);
+    expect("/tmp, another user: config_query sends nothing", qp > 0 && nothing_received(lc));
+    if (qp > 0) {
+        kill(qp, SIGKILL);
+        waitpid(qp, NULL, 0);
+    }
     close(ld);
     close(lc);
 

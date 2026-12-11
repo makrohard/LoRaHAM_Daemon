@@ -148,6 +148,10 @@ static pid_t start(const std::vector<std::string> &args, const std::string &log)
 {
     fflush(stdout);
     pid_t pid = fork();
+    if (pid < 0) {                  /* never kill(-1): it reaches every process of the user */
+        perror("fork");
+        exit(1);
+    }
     if (pid == 0) {
         int fd = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         dup2(fd, STDOUT_FILENO);

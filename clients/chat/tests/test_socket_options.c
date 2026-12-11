@@ -210,10 +210,13 @@ int main(void)
         config_query("GET STATUS\n", q, sizeof(q));
         _exit(0);
     }
+    /* A failed fork (-1) is never signalled: kill(-1) reaches every process of the user. */
     expect("config_query reaches loraconf-t1.sock",
-           accept_read(lc, buf, sizeof(buf)) == 0 && strncmp(buf, "GET STATUS", 10) == 0);
-    kill(qfd, SIGKILL);
-    waitpid(qfd, NULL, 0);
+           qfd > 0 && accept_read(lc, buf, sizeof(buf)) == 0 && strncmp(buf, "GET STATUS", 10) == 0);
+    if (qfd > 0) {
+        kill(qfd, SIGKILL);
+        waitpid(qfd, NULL, 0);
+    }
 
     /* config_query's read: broadcasts before the reply (1.6.0). */
     {

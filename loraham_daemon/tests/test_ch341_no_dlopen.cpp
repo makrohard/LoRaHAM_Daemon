@@ -63,6 +63,10 @@ static int run_daemon(const std::string &bin, const char *band, const char *pres
 {
     fflush(stdout);
     pid_t pid = fork();
+    if (pid < 0) {                  /* never kill(-1): it reaches every process of the user */
+        perror("fork");
+        exit(1);
+    }
     if (pid == 0) {
         FILE *out = freopen(log.c_str(), "w", stdout);
         (void)out;
