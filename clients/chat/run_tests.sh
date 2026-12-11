@@ -7,6 +7,9 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 cc -std=gnu11 -Wall -o "$out/test_socket_options" tests/test_socket_options.c -lncurses -lpthread
 "$out/test_socket_options"
+# A /tmp daemon socket of another user is refused; outside /tmp it is not checked.
+cc -std=gnu11 -Wall -o "$out/test_peer_owner" tests/test_peer_owner.c -lncurses -lpthread
+"$out/test_peer_owner"
 # The built binary as its own process: refusals without a terminal, a real
 # run on a pseudo-terminal against two listeners.
 cc -std=gnu11 -Wall -o "$out/loraham_chat" lorachat_ncurses_113.c -lncurses -lpthread

@@ -13,6 +13,7 @@ destination and path. The in-app `Ctrl-K` menu edits them and writes back to tha
 
 It finds the sockets under `/run/loraham` first and falls back to `/tmp`, so it works both under
 the systemd deployment and beside a daemon started with `LORAHAM_SOCKET_DIR=/tmp`.
+A socket under `/tmp` must belong to your own user; chat refuses one of another user.
 
 For a daemon started with `--id`, give its sockets (chat uses the raw data socket and the CONF
 socket, not the framed one); a path given here is used as is:

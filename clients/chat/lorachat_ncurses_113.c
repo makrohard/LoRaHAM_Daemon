@@ -23,7 +23,9 @@
 
  */
 
+#define _GNU_SOURCE   /* struct ucred for SO_PEERCRED */
 #include <errno.h>
+#include <limits.h>
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -104,6 +106,28 @@ int lorachat_parse_args(int argc, char **argv)
     return 0;
 }
 
+#ifndef LORACHAT_EUID
+#define LORACHAT_EUID() geteuid()   /* a test sets another uid */
+#endif
+
+/* Anyone can create a socket name under /tmp: a peer there must be our own
+ * user (SO_PEERCRED), else the connection is refused (EACCES). A path counts
+ * as /tmp when it is there as given or once resolved (a /tmp symlink to a
+ * socket elsewhere). Other paths (/run/loraham, owned by the daemon's user)
+ * are not checked. A path that cannot be resolved is refused. */
+static int lorachat_peer_ok(int fd, const char *path)
+{
+    char real[PATH_MAX];
+    struct ucred cred;
+    socklen_t len = sizeof(cred);
+    if (!realpath(path, real))
+        return 0;
+    if (strncmp(path, "/tmp/", 5) != 0 && strncmp(real, "/tmp/", 5) != 0)
+        return 1;
+    return getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0 &&
+           len == sizeof(cred) && cred.uid == LORACHAT_EUID();
+}
+
 /* Open one UNIX socket; -1 with errno on failure. */
 static int lorachat_connect_path(const char *path)
 {
@@ -118,6 +142,11 @@ static int lorachat_connect_path(const char *path)
         int e = errno;
         close(fd);
         errno = e;
+        return -1;
+    }
+    if (!lorachat_peer_ok(fd, path)) {
+        close(fd);
+        errno = EACCES;
         return -1;
     }
     return fd;
@@ -312,20 +341,13 @@ void save_config() {
 }
 
 void send_lora_config(const char* freq) {
-    int cfg_fd;
-    struct sockaddr_un addr;
     char config_cmd[256];
-    cfg_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    int cfg_fd = lorachat_connect_path(conf_path());
     if (cfg_fd < 0) return;
-    memset(&addr, 0, sizeof(addr));
-    addr.sun_family = AF_UNIX;
-    strncpy(addr.sun_path, conf_path(), sizeof(addr.sun_path)-1);
-    if (connect(cfg_fd, (struct sockaddr*)&addr, sizeof(addr)) != -1) {
-        snprintf(config_cmd, sizeof(config_cmd),
-                 "SET FREQ=%s SF=12 BW=125 CR=5 CRC=1 PREAMBLE=8 SYNC=0x12 LDRO=AUTO",
-                 freq);
-        send(cfg_fd, config_cmd, strlen(config_cmd), MSG_NOSIGNAL);
-    }
+    snprintf(config_cmd, sizeof(config_cmd),
+             "SET FREQ=%s SF=12 BW=125 CR=5 CRC=1 PREAMBLE=8 SYNC=0x12 LDRO=AUTO",
+             freq);
+    send(cfg_fd, config_cmd, strlen(config_cmd), MSG_NOSIGNAL);
     close(cfg_fd);
 }
 
@@ -346,17 +368,12 @@ static int conf_is_broadcast(const char *line) {
  */
 static int config_query(const char *cmd, char *out, size_t out_len) {
     int fd;
-    struct sockaddr_un addr;
     ssize_t n;
     size_t len = 0;
     char *nl;
     if (!out || out_len == 0) return -1;
-    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    fd = lorachat_connect_path(conf_path());
     if (fd < 0) return -1;
-    memset(&addr, 0, sizeof(addr));
-    addr.sun_family = AF_UNIX;
-    strncpy(addr.sun_path, conf_path(), sizeof(addr.sun_path)-1);
-    if (connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == -1) { close(fd); return -1; }
     if (send(fd, cmd, strlen(cmd), MSG_NOSIGNAL) < 0) { close(fd); return -1; }
     while (len < out_len - 1) {
         n = recv(fd, out + len, out_len - 1 - len, 0);
