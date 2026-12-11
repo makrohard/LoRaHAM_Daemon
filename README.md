@@ -94,16 +94,14 @@ The reference documentation is in [`docs/`](docs/):
 | [Examples](docs/examples.md) | Short programs that talk to the daemon, in shell, Python and C |
 | [Soak test](docs/soak-test-2026-09-16.md) | Four hours, four instances, both bands: the sustained-load evidence behind the 1.0.0 pin |
 
-### Archived: daemons and example clients
+Chat and voice are the clients that ship (run by [LoRaHAM_Pi Control](https://github.com/makrohard/loraham-pi-control); the source of the
+[chat TUI](clients/chat/README.md) is in [`clients/`](clients/)). Start the daemon first, then a client.
+
+### Archived daemons
 
 [`archive/`](archive/) holds the single-file daemons, both bands in one process. They remain
 available and buildable, and [`archive/README.md`](archive/README.md) has everything needed to do
 it: prerequisites, RadioLib, the compile lines and how to run them.
-
-Chat and voice are the clients that ship (run by [LoRaHAM_Pi Control](https://github.com/makrohard/loraham-pi-control); the source of the
-[chat TUI](clients/chat/README.md) is in [`clients/`](clients/)). The rest of `clients/` — the
-[APRS iGate](clients/igate/README.md), dual-band RSSI bars and a Meshtastic decryptor — are archived
-examples. Start the daemon first, then a client.
 
 Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

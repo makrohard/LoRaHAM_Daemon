@@ -121,5 +121,5 @@ automatisch.
 | 4 | TXQUEUE-Drain: Queue mit Jobs füllen (framed TX Serie), sofort `SET TXQUEUE=0` | `ERR BUSY` solange Jobs laufen; nach Drain `OK`; direkter DATA-TX während Rest-Queue → BUSY |
 | 5 | Band-Politik on-air: 433-Prozess `SET FREQ=869.525` | `ERR INVALID` (off-band, Log nennt band policy); RF unverändert auf 433 |
 | 6 | Airtime-Gate: `SET BW=7.8` (bei SF12) | `ERR INVALID` mit Airtime-Ausgabe im Log; `SET SF=7 BW=7.8` → `OK` |
-| 7 | Clients (chat/iGate/rssi_dualbar) gegen beide Varianten (systemd-Sockets UND /tmp-Sockets) ohne Rebuild | verbinden automatisch, RX/TX-Verkehr normal |
+| 7 | Client chat gegen beide Varianten (systemd-Sockets UND /tmp-Sockets) ohne Rebuild | verbinden automatisch, RX/TX-Verkehr normal |
 | 8 | SIGTERM unter Last (MANAGED TX aktiv) | sauberer Stopp < TimeoutStopSec 30 s, Sockets entfernt, Locks frei |

@@ -7,8 +7,8 @@ exposes it to applications on local UNIX sockets: raw DATA streams, packet-bound
 framed DATA, and a CONF socket for runtime radio configuration.
 
 Each process owns exactly one radio, selected with the mandatory `--radio 433` or `--radio 868`.
-Dual-band operation runs two processes. Keeping radio access in one place is the point: iGate,
-PiGate, chat, the MeshCom bridge and any custom client integrate through the sockets instead of
+Dual-band operation runs two processes. Keeping radio access in one place is the point: chat,
+the MeshCom bridge and any custom client integrate through the sockets instead of
 touching SPI or RadioLib themselves.
 
 This page is what the daemon is and how to get it running. Everything else has its own page — see

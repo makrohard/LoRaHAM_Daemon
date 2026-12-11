@@ -3,7 +3,8 @@
 ## Unreleased
 
 - The German README (`README.de.md`) is removed; the English `README.md` stays.
-- Chat refuses a `/tmp` daemon socket owned by another user.
+- Chat refuses a `/tmp` daemon socket owned by another user. The unmaintained example clients (iGate, RSSI bars,
+  Meshtastic decoder) are removed.
 
 ## 1.7.5
 

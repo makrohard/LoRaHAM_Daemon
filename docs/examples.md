@@ -290,8 +290,7 @@ Node is not on the Raspberry Pi image; install it if you want this one.
 - Set `SET GETRSSI=1` and read the stream the CONF socket then pushes at about 10 Hz.
 - Open the framed socket and the CONF socket at once: transmit, and watch `TX=1` and `TX=0` arrive
   on CONF around your own transmission.
-- Read [`../clients/`](../clients/) — the chat TUI and the iGate are the same three sockets, with
-  more on top.
+- Read [`../clients/chat/`](../clients/chat/README.md) — the chat TUI uses the same sockets.
 
 Two things worth knowing before you experiment on the air. Every transmission is real radio: keep
 the power low and the antenna sensible while testing, and use a callsign you are entitled to —

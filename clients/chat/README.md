@@ -31,9 +31,6 @@ installed).
 - v1.3.0: `--data-socket` and `--conf-socket`, so chat follows a daemon started with `--id`. Without
   them chat behaves as before.
 
-Chat and the iGate cannot sensibly run at the same time — see
-[the note in the client index](../README.md#running-chat-and-the-igate-at-the-same-time).
-
 ## Start a daemon first
 
 Chat needs a 433 daemon; it uses that band's DATA and CONF sockets.
