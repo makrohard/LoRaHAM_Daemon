@@ -311,8 +311,6 @@ A pin value below zero means "not connected" and is passed to RadioLib as `RADIO
 | `uputronics-ce1` | 7 | 16 | — | — | 13 | 7, 16, 13 |
 | `waveshare-sx1262` | 21 | 16 | 18 | 20 | — | 21, 16, 18, 20, 6 |
 
-* `loraham` is bit-identical to the pre-profile hardcoded wiring: `Module(hal,8,25,5,24)` on 433
-  and `Module(hal,7,16,6,12)` on 868.
 * On the Uputronics profiles DIO5 is routed but unused — BCM 24 on CE0, BCM 12 on CE1. It is held
   in the profile's `aux` field for documentation only and is not part of the claimed set.
 * The two Uputronics board LEDs (BCM 6 "LAN", BCM 13 "INTERNET") are shared bus-style across
