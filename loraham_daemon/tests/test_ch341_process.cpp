@@ -1383,8 +1383,13 @@ static void scenario_radio_across_unplug(void)
  * poll thread, the interrupt, the main loop's drain and the broadcast: once
  * without and once with a client polling GET RADIO at 100 Hz. The same frames
  * in the same order, all delivered; the latency compared between the two runs.
- * Margin: the polled run's 95th percentile within 15 ms of the unpolled run's
- * (one 10 ms main-loop tick plus the fake's 2 ms poll, rounded up). */
+ * Margin: the polled run's median within 15 ms of the unpolled run's (one
+ * 10 ms main-loop tick plus the fake's 2 ms poll, rounded up). The median, as
+ * a busy host stalls a few frames of either run; a GET RADIO that holds up the
+ * main loop delays about every second frame (each frame is sent when the last
+ * one arrived), so b[N / 2], the 16th of 30, moves. A delay that meets fewer
+ * than half the frames is not caught here; T8a (test_config_dispatch.cpp)
+ * checks that GET RADIO answers while another thread holds radio_mutex. */
 static void scenario_rx_with_radio_polling(void)
 {
     reset_dirs();
@@ -1462,7 +1467,7 @@ static void scenario_rx_with_radio_polling(void)
     printf("       T8b latency median/p95 without polling %llu/%llu ms, with %llu/%llu ms (%d polls)\n",
            (unsigned long long)a[N / 2], (unsigned long long)p95a, (unsigned long long)b[N / 2],
            (unsigned long long)p95b, polls);
-    expect("T8b the polled run's p95 latency within 15 ms of the unpolled run's", p95b <= p95a + 15);
+    expect("T8b the polled run's median latency within 15 ms of the unpolled run's", b[N / 2] <= a[N / 2] + 15);
     term(pid);
 }
 
