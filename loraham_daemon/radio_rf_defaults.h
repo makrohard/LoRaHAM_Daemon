@@ -3,9 +3,9 @@
 
 #include <stdint.h>
 
-/* Boot RF defaults applied inside RadioDriver::begin() (chip-specific setter
- * order preserved). LDRO: <0 = autoLDRO() only, >=0 = autoLDRO() then
- * forceLDRO(value) -- mirrors the pre-driver per-band init exactly. */
+/* Boot RF defaults applied inside RadioDriver::begin(). LDRO: <0 = automatic
+ * from SF/BW, >=0 = forced to value; each driver's begin() applies it (its own
+ * setter order). */
 typedef struct RadioRfDefaults {
     float freq_mhz;
     int spreading_factor;

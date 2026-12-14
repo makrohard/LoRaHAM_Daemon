@@ -20,8 +20,7 @@
  * (RF-default begin(), LoRa/FSK parameter apply, mode switch, raw RSSI reads)
  * is pure-virtual and lives in the concrete driver.
  *
- * The generic delegates are virtual so unit-test fakes can intercept them
- * (counter semantics identical to the pre-driver template fakes).
+ * The generic delegates are virtual so unit-test fakes can intercept them.
  *
  * Adding a new chip family == implementing this interface; the daemon runtime
  * stays untouched (see docs/hardware.md, "Adding a board").
@@ -141,7 +140,7 @@ public:
                                const RadioRfDefaults *defaults) = 0;
 
     /* CONFIG SET parameter application for the current mode; prints the
-     * per-key colored state exactly like the pre-driver implementation.
+     * per-key colored state.
      * Returns the RadioLib state of the applied key: 0 for
      * OK/no-op/value-rejected-before-hardware; a nonzero RadioLib error
      * means the chip rejected the operation and the apply must abort. */

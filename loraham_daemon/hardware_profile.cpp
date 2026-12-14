@@ -58,7 +58,7 @@ static void profile_claimed_finish(DaemonHardwareProfile *p)
 }
 
 /*
- * Preset table. Sources: the pre-profile hardcoded wiring (loraham), pinout.xyz +
+ * Preset table. Sources: the LoRaHAM board wiring (loraham), pinout.xyz +
  * vendor statements (Uputronics), Waveshare wiki (SX1262 HAT). See
  * docs/hardware.md for the full derivation and the combination matrix.
  */
@@ -80,8 +80,8 @@ static bool profile_fill(const char *preset, int band, DaemonHardwareProfile *p)
     memset(p, 0, sizeof(*p));
 
     if (strcmp(preset, "loraham") == 0) {
-        /* LoRaHAM_Pi dual-module wiring, bit-identical to the pre-profile
-         * hardcoded pins (433: Module(hal,8,25,5,24); 868: (hal,7,16,6,12)). */
+        /* LoRaHAM_Pi dual-module wiring (433: Module(hal,8,25,5,24);
+         * 868: (hal,7,16,6,12)). */
         if (!pi_band(band))
             return false;
         p->name = "loraham";

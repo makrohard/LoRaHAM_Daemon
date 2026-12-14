@@ -3,7 +3,6 @@
 #include "daemon_cad_monitor.h"
 #include "daemon_timing.h"
 
-
 const char *radio_cad_probe_status_name(RadioCadProbeStatus status)
 {
     if (status == RADIO_CAD_PROBE_FREE)
@@ -179,7 +178,7 @@ static bool radio_cad_quiesce_and_check_rx(RadioController *ctrl, bool *pending)
  *
  * The SX127x scan polls its result with a real 1 ms sleep, which gives the
  * alert thread the CPU on every scan, so without the detach the duplicate is
- * the normal case, not a rare race. The TX path detaches for the same reason
+ * a frequent result, not a rare race. The TX path detaches for the same reason
  * (daemon_tx.cpp).
  */
 static void radio_cad_detach_rx_before_probe(RadioController *ctrl)
@@ -212,8 +211,10 @@ void radio_cad_restore_rx_after_probe(RadioController *ctrl)
 }
 
 /*
- * The modem and the receiver are checked BEFORE any radio call, in every probe;
- * either condition makes a reading meaningless:
+ * The modem and the receiver are checked BEFORE any other radio call, in every
+ * probe (only the pending-RX branch of the two active probes comes first: it
+ * reads the non-destructive rssiProbe() and reports BUSY); either condition
+ * makes a reading meaningless:
  *
  *   - Not in LoRa mode. Every probe here reads a LoRa RSSI register or runs a
  *     LoRa CAD; in FSK the answer describes a different modem.
@@ -223,7 +224,7 @@ void radio_cad_restore_rx_after_probe(RadioController *ctrl)
  *     is retried before FAILED; config_status.cpp folds rx_rearm_pending into
  *     RXREADY), and a false FREE is a transmission on top of someone else.
  *
- * Not even an RSSI snapshot comes first: in FSK RadioLib's ordinary getRSSI()
+ * No getRSSI() snapshot comes first: in FSK RadioLib's ordinary getRSSI()
  * calls startReceive(), which rewrites the DIO mapping and clears ALL IRQ
  * flags, so it can discard a received packet. Outside LoRa the snapshot uses
  * rssiProbe() (non-destructive, no receive), so GET CHANNEL still reports an
@@ -345,7 +346,7 @@ RadioCadProbeResult radio_cad_try_probe(RadioController *ctrl)
         return result;
     }
 
-    /* Gate BEFORE any radio call (see radio_cad_probe_preconditions_ok()). */
+    /* Gate BEFORE any other radio call (see radio_cad_probe_preconditions_ok()). */
     if (ctrl->rx_rearm_pending.load())
         return result;
 

@@ -411,7 +411,7 @@ compiler_flags() {
   if [[ "$strict_build" == true ]]; then
     cxxflags+=(-Werror)
     # ...but NOT for a dependency's own #warning: RadioLib's PiHal.h warns when the system
-    # lgpio is older than 0.2.2 (every Debian/Ubuntu package), and -isystem does not help
+    # lgpio is older than 0.2.2 (Ubuntu 24.04, the CI host, ships 0.2.0), and -isystem does not help
     # (GCC honours an explicit #warning even in a system header). The notice still prints.
     cxxflags+=(-Wno-error=cpp)
   fi

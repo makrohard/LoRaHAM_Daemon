@@ -42,7 +42,7 @@ static inline const char *radio_mode_name(RadioMode_t mode)
 }
 
 // Chip access runs through the RadioDriver runtime interface; the controller
-// itself is chip-agnostic (no template parameter anymore).
+// itself is chip-agnostic.
 struct RadioController {
     RadioBand_t band;
     const char *tag;

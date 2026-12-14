@@ -51,7 +51,8 @@ const char *Sx127xDriver::chipName() const
 
 /* --- Boot init with the RF defaults ---------------------------------------- */
 // Setter order: frequency, SF, BW, sync word, preamble, CR, CRC, LDRO, power.
-// LDRO < 0 means autoLDRO() only; >= 0 means forceLDRO(value).
+// LDRO < 0 means applyAutoLdro() (forceLDRO from SF/BW, then autoLDRO());
+// >= 0 means forceLDRO(value).
 
 int16_t Sx127xDriver::begin(const RadioRfDefaults *defaults)
 {

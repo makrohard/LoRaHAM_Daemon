@@ -152,7 +152,7 @@ static inline int loraham_open_lock_file_at(int dirfd, const char *name)
     /* Owner-only: instance/SPI/GPIO locks are HARDWARE ownership —
      * a loraham-group socket client must never be able to hold one and
      * block startup or force a runtime SPI timeout. 0600 on create, and
-     * fchmod() below also tightens an existing file. */
+     * fchmod() below sets an existing file to 0600. */
     int fd = openat(dirfd, name, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
 
     if (fd < 0) {
