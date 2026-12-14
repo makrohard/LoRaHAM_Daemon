@@ -12,7 +12,7 @@
 /*
  * The dispatcher decides from this whether the radio was touched: only
  * APPLIED re-arms RX (callback + startReceive). NOOP/REJECTED never touch
- * IRQ/RX state, so a malformed CONF line can no longer destroy a received,
+ * IRQ/RX state, so a malformed CONF line cannot destroy a received,
  * undrained packet. HW_ERROR means a RadioLib setter or mode switch failed
  * mid-apply — the radio configuration is suspect and the dispatcher fails
  * the radio closed (RADIO_HEALTH_FAILED).
@@ -42,7 +42,7 @@ using ConfigApplyFn = ConfigApplyStatus (*)(RadioDriver &radio,
 
 /* --- CONFIG command apply ------------------------------------------------ */
 // Apply MODE first, then GETRSSI, then mode-specific radio parameters.
-// SET without MODE keeps the current mode for backward compatibility.
+// SET without MODE keeps the current mode.
 // The chip-specific parameter setters live in the RadioDriver implementation
 // (applyLoraParam/applyFskParam/switchMode); this layer stays chip-agnostic.
 static inline void config_apply_print_prefix(const char *tag, bool *printed)

@@ -10,8 +10,7 @@
 /*
  * What 868 and 915 do and 433 does not: after an RX read the packet buffer is
  * cleared, and after a TX the daemon waits DAEMON_TX_GUARD_US before it
- * restores RX. Before 915 these were "band == 868" in daemon_rx.cpp and
- * daemon_tx.cpp.
+ * restores RX.
  */
 
 #define DAEMON_TX_GUARD_US 50000u

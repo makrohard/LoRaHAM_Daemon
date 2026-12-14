@@ -9,7 +9,7 @@
 #include "daemon_tx_job.h"
 #include "framed_data.h"
 
-/* --- TX-Abschlussmeldung ------------------------------------------------- */
+/* --- TX completion message ----------------------------------------------- */
 
 #define DAEMON_TX_COMPLETION_QUEUE_CAPACITY 16
 #define DAEMON_TX_COMPLETION_DELIVERY_STALE 2
@@ -30,7 +30,7 @@ int daemon_tx_completion_deliver_to_slot(ClientSlot *slots,
                                                        const DaemonTxJobResult *result);
 
 
-/* --- TX-Abschluss-Warteschlange ------------------------------------------ */
+/* --- TX completion queue ------------------------------------------------- */
 
 struct DaemonTxCompletionQueue {
     std::mutex lock;

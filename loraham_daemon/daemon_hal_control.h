@@ -34,7 +34,8 @@ class DaemonHalControl {
      * a failed call once the radio is operational latches a loss instead of
      * exiting 5: on_loss runs once (from whichever thread failed), every later
      * call is refused without touching the device, and the main loop decides
-     * between "unplugged" and an I/O fault. Without it, nothing changes. */
+     * between "unplugged" and an I/O fault. Without it, a failed call
+     * after READY exits 5. */
     virtual void set_loss_wait(void (*on_loss)(void)) { (void)on_loss; }
 
     /* Called by the HAL's exit 5 after it closed the device and before

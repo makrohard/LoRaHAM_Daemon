@@ -1,7 +1,5 @@
 #include "daemon_tx_async_worker.h"
 
-/* Bodies moved verbatim from daemon_tx_async_worker.h. */
-
 void daemon_tx_async_worker_init(DaemonTxAsyncWorker *async)
 {
     if (!async)

@@ -25,7 +25,7 @@ DataTxLog daemon_data_tx_log(const char *ctx)
     return log;
 }
 
-/* --- Bodies moved verbatim from daemon_data_tx_runtime.h --- */
+/* --- DATA TX runtime helpers --- */
 
 void data_tx_apply_cad_decision_flags(DaemonTxJob *job,
                                                     int decision)
@@ -85,9 +85,6 @@ DataTxCadPolicy data_tx_snapshot_cad_policy(
     return p;
 }
 
-/* Tri-state: the boolean reduction mapped UNAVAILABLE (scan
- * error) to "free" — a failed CAD operation must never gate a transmission
- * open. */
 size_t data_tx_queue_capacity_bytes(void *ctx)
 {
     DataTxDaemonContext *tx = (DataTxDaemonContext *)ctx;
@@ -101,9 +98,9 @@ size_t data_tx_queue_capacity_bytes(void *ctx)
     if (pending >= DAEMON_TX_QUEUE_CAPACITY)
         return 0;
 
-    /* The same limit the chunker uses, or the two disagree: 63-byte chunks
-     * counted against 255-byte slots let one read produce about four times
-     * as many jobs as there is room for. */
+    /* The same limit the chunker uses: counting 63-byte chunks against
+     * 255-byte slots would let one read produce about four times as many
+     * jobs as there is room for. */
     return (DAEMON_TX_QUEUE_CAPACITY - pending) * radio_tx_payload_limit(ctrl);
 }
 
@@ -154,21 +151,13 @@ int data_tx_wait_channel_free_with_limits_ex(
 
         /*
          * A packet of OUR OWN is waiting to be read. Waiting cannot clear it:
-         * this loop runs on the main thread, which is also the thread that
-         * drains RX -- and it drains AFTER socket processing, so the packet
-         * cannot be collected until this call returns. Every further probe
-         * would see the same pending packet and report BUSY, burn the CAD
-         * budget, and end in the timeout decision.
-         *
-         * That is the dangerous part: with CADTXAFTERTIMEOUT=1 the timeout
-         * then permits a send, and the TX preparation clears `received` and
-         * the IRQ flags -- destroying a completed packet that no client ever
-         * saw. The probe protects it and the caller then erased it.
-         *
-         * So a pending local packet ends the attempt at once and never reaches
-         * the timeout opt-in. BLOCK is the honest answer: the channel just
-         * delivered something, we decline to transmit over it, and returning
-         * now is what lets the main loop drain it.
+         * this loop runs on the main thread, which drains RX only AFTER socket
+         * processing, so every further probe would see the same packet, report
+         * BUSY and end in the timeout decision. With CADTXAFTERTIMEOUT=1 that
+         * permits a send, and the TX preparation clears `received` and the IRQ
+         * flags, destroying a completed packet no client saw. So a pending
+         * local packet ends the attempt at once with BLOCK; returning now lets
+         * the main loop drain it.
          */
         if (ctrl->received.load())
             return DATA_TX_CAD_WAIT_BLOCK;

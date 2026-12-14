@@ -94,7 +94,8 @@ typedef struct {
 } loraham_ch341_scan_item;
 
 /* NULL when libusb has no hotplug, when its pollfds do not cover its
- * timeouts, or on any init failure: the daemon then keeps the old behaviour. */
+ * timeouts, or on any init failure: the daemon then runs without
+ * unplug-wait (a lost stick exits 5). */
 loraham_ch341_mon *loraham_ch341_mon_open(uint16_t vid, uint16_t pid);
 void loraham_ch341_mon_close(loraham_ch341_mon *m);
 

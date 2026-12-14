@@ -3,10 +3,8 @@
 
 /* --- UTC timestamps on every log line -------------------------------------- */
 /*
- * The daemon's log had no time in it at all, so a line could only be placed by
- * whatever wrote it next. Every line now starts with
- * `2026-09-16T04:22:24.420Z `, the same format the RF log already uses, so the
- * two can be read side by side.
+ * Every line starts with `2026-09-16T04:22:24.420Z `, the RF log's format, so
+ * the two can be read side by side.
  *
  * Why a stream wrapper and not a stamped printf: a single log line is built
  * from SEVERAL printf calls in this daemon -- the CONFIG apply path prints one
@@ -17,7 +15,7 @@
  * The buffer is per thread, because the TX worker and the lgpio alert callback
  * write concurrently with the main loop: a shared buffer would interleave two
  * half-lines into one. Emission takes a mutex, so a completed line reaches the
- * real stdout whole -- which the daemon did not previously guarantee either.
+ * real stdout whole.
  *
  * Both stdout AND stderr are wrapped. The daemon writes its lock, GPIO and SPI
  * diagnostics to stderr, and an operator who redirects both into one file

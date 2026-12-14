@@ -102,8 +102,8 @@ static int op_reopen_step(void)
 static uint64_t op_reopen_retry_at(void) { return daemon_ch341_select_retry_at(); }
 
 static void op_dispatch(void *) { g_api->mon_dispatch(g_mon); }
-/* The runtime acts on a real LEFT only; lost events (2) leave the §3.3
- * "otherwise" path to the presence check (the two looks). */
+/* The runtime acts on a real LEFT only; lost events (2) leave the
+ * decision to the presence check (the two looks). */
 static bool op_left_bound(void *) { return g_api->mon_left_bound(g_mon) == 1; }
 static int op_present_bound(void *) { return g_api->mon_present_bound(g_mon); }
 static bool op_take_arrival(void *) { return g_api->mon_take_arrival(g_mon) != 0; }
@@ -293,7 +293,7 @@ bool daemon_ch341_select_at_start(const char *usb_serial, const char *usb_port, 
             return false;
         }
         /* One identity read, the same rules as the post-open checks: an
-         * unreadable serial is never "no serial" (DELTA-4-v3, every mode). */
+         * unreadable serial is never "no serial" (in every mode). */
         if (g_api->identity(dev, &id) != 0) {
             g_api->close(dev);
             return refuse(why, why_size, "the opened stick could not be identified (serial or port unreadable)");

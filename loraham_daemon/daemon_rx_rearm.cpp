@@ -44,7 +44,7 @@ void daemon_rx_rearm_note_result(RadioController *ctrl, int16_t state,
     }
 
     /* Latched via exchange: exactly one incident log even if two threads
-     * report failures concurrently (callers hold radio_mutex today, but the
+     * report failures concurrently (callers hold radio_mutex, but the
      * latch must not depend on that). */
     if (!ctrl->rx_rearm_pending.exchange(true)) {
         printf("[%s] RX re-arm failed: %d (%s) - retrying on the radio tick\n",
@@ -86,8 +86,8 @@ void daemon_rx_rearm_retry(RadioController *ctrl)
 
     /* Never re-arm over an undrained packet: startReceive() would reset the
      * FIFO. The drain path re-arms anyway and clears the latch via
-     * note_result. (Unreachable today — every failure path clears received
-     * first — but fail safe against future callers.) */
+     * note_result. (Every failure path clears received first; this is a
+     * guard.) */
     if (ctrl->received.load())
         return;
 

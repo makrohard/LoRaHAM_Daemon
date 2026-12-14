@@ -8,7 +8,7 @@
 #include "daemon_tx_job.h"
 #include "daemon_tx_outcome.h"
 
-/* --- TX-Ausfuehrung ----------------------------------------------- */
+/* --- TX execution ------------------------------------------------- */
 
 typedef enum {
     DAEMON_TX_CAD_PROBE_UNAVAILABLE = -1,

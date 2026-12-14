@@ -6,7 +6,7 @@
 
 #include "daemon_tx_queue.h"
 
-/* --- TX-Worker-Zustand -------------------------------------------------- */
+/* --- TX worker state ---------------------------------------------------- */
 
 typedef void (*DaemonTxWorkerResultFn)(const DaemonTxJobResult *result,
                                        void *ctx);
@@ -61,7 +61,7 @@ int daemon_tx_worker_submit(DaemonTxWorker *worker,
 void daemon_tx_worker_record_result(const DaemonTxJobResult *result,
                                                   void *ctx);
 
-/* Testnaht: synchrones Leeren. */
+/* Test seam: synchronous drain. */
 size_t daemon_tx_worker_drain(DaemonTxWorker *worker,
                                             DaemonTxSendFn send_fn,
                                             void *send_ctx,

@@ -8,7 +8,7 @@
 #include "daemon_tx_outcome.h"
 #include "framed_data.h"
 
-/* --- Interner TX-Auftrag ------------------------------------------------- */
+/* --- Internal TX job ----------------------------------------------------- */
 
 #define DAEMON_TX_COMPLETION_SLOT_NONE -1
 

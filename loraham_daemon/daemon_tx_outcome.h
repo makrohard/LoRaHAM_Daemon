@@ -6,7 +6,7 @@
 #include "framed_data.h"
 #include "tx_result.h"
 
-/* --- Interner TX-Ausgang ----------------------------------------------- */
+/* --- Internal TX outcome ----------------------------------------------- */
 
 typedef enum {
     DAEMON_TX_OUTCOME_OK = 0,

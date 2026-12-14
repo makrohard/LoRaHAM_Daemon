@@ -28,7 +28,7 @@
 
 /* --- Profile helpers ------------------------------------------------------ */
 
-/* Driver selection by profile chip family (is_hf mirrors today's band split:
+/* Driver selection by profile chip family (is_hf follows the band split:
  * 433 -> SX1278, 868 -> RFM95 within the SX127x family). */
 static RadioDriver *hw_driver_create(Module *mod, bool is_hf)
 {
@@ -169,9 +169,10 @@ void lora_init(void) {
      * Each of those three steps can fail through a HAL method that returns
      * void, so each is followed by a check of the HAL's startup latch. The
      * latch is the ONLY channel a GPIO failure has: PiHal's pinMode(),
-     * digitalWrite() and attachInterrupt() report nothing to the caller, and
-     * before this the daemon could publish READY on a radio whose IRQ line was
-     * never claimed -- silent deafness, indistinguishable from a quiet band.
+     * digitalWrite() and attachInterrupt() report nothing to the caller;
+     * without the latch the daemon could publish READY on a radio whose IRQ
+     * line was never claimed -- silent deafness, indistinguishable from a
+     * quiet band.
      *
      * The HAL is marked OPERATIONAL only once all three have passed, and health
      * is published READY only after that. The order matters: from the moment
@@ -194,7 +195,7 @@ void lora_init(void) {
         daemon_debug_ctx(tag, "radio configured");
 
         daemon_debug_band(tag, "LoRa defaults applied");
-        radio_controller.driver->setPacketReceivedAction(setFlag); // Callback nutzen
+        radio_controller.driver->setPacketReceivedAction(setFlag);
         daemon_debug_band(tag, "callback installed");
 
         if (hal->gpio_startup_ok()) {
@@ -245,8 +246,8 @@ void lora_init(void) {
 
     if (startup_ok) {
         /* Operational BEFORE READY: from here a negative lgpio result is loss
-         * of radio I/O integrity and exits 5, exactly as a failed SPI transfer
-         * already does. */
+         * of radio I/O integrity and exits 5, as a failed SPI transfer
+         * does. */
         hal->gpio_mark_operational();
         radio_controller.health = RADIO_HEALTH_READY;
         daemon_debug_ctx(tag, "radio ready");

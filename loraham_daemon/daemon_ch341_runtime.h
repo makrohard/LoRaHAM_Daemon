@@ -14,7 +14,7 @@
  * (daemon_ch341_select.h: the post-open checks bind it before radio init), arms
  * every Meshstick HAL the daemon creates, and puts the monitor's
  * pollfds into the main loop's epoll set. Without a monitor (no hotplug in
- * libusb) none of it is armed and a lost stick exits 5 as before.
+ * libusb) none of it is armed and a lost stick exits 5.
  */
 
 /* From argument parsing: the --usb-serial value (or NULL). */

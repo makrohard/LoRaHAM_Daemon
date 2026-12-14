@@ -213,9 +213,7 @@ static TxResult lora_send_controller(RadioController *ctrl,
 
         if(state != RADIOLIB_ERR_NONE) {
             daemon_debug_ctx(tx_ctx, "transmit error %d", state);
-            /* One wording, and the tag from the controller: the two bands
-             * printed "transmit ERROR" and "TX ERROR" for the same event,
-             * which is a translation seam, not a distinction. */
+            /* One wording for both bands, tagged by the controller. */
             printf("[%s] transmit ERROR: %d\n", radio_controller_tag(ctrl), state);
         } else {
             daemon_debug_ctx(tx_ctx, "transmit OK");

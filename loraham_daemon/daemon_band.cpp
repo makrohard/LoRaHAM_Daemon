@@ -9,9 +9,9 @@
 #include "radio_rf_defaults.h"
 
 /* --- Boot-RF-Defaults ------------------------------------------------------ */
-// Per-band boot defaults, applied inside RadioDriver::begin() in the exact
-// pre-driver setter order. LDRO: 433 = autoLDRO()+forceLDRO(1), 868 = only
-// autoLDRO() (Feld ldro: >=0 forciert, <0 auto).
+// Per-band boot defaults, applied inside RadioDriver::begin() in a fixed
+// setter order. LDRO: 433 = autoLDRO()+forceLDRO(1), 868 = only autoLDRO()
+// (field ldro: >= 0 forced, < 0 auto).
 
 // LoRa-APRS:
 static const RadioRfDefaults rf_defaults_433 = {
@@ -26,26 +26,6 @@ static const RadioRfDefaults rf_defaults_433 = {
     10          /* power_dbm */
 };
 
-/*
-*
-* // LoRa DX Cluster:
-*    433.900 / SF10 / BW125.0 / Sync 0x12 / Preamble 8 / CR5 / CRC an /
-*    autoLDRO() / 10 dBm
-*
-*
-*
-* // Meshtastic 433:
-*
-*    433.900 (DB0ARD) / SF11 / BW125.0 / Sync 0x2B / Preamble 16 / CR5 /
-*    CRC an / autoLDRO() / 10 dBm
-*
-*
-* // Meshcom:
-*
-*    433.175 / SF11 / BW250.0 / Sync 0x2B / Preamble 8 / CR6 / CRC an /
-*    (kein autoLDRO) / 10 dBm
-*/
-
 static const RadioRfDefaults rf_defaults_868 = {
     869.525f,   /* freq_mhz */
     11,         /* spreading_factor */
@@ -58,8 +38,8 @@ static const RadioRfDefaults rf_defaults_868 = {
     10          /* power_dbm */
 };
 
-/* 915 (W237, DEC-W30): Meshtastic US LongFast's default slot, the rest the
- * 868 set; every client sets its own channel on connect. */
+/* 915: Meshtastic US LongFast's default slot, the rest the 868 set; every
+ * client sets its own channel on connect. */
 static const RadioRfDefaults rf_defaults_915 = {
     906.875f,   /* freq_mhz */
     11,         /* spreading_factor */
@@ -145,8 +125,8 @@ static const DaemonBandDescriptor band_915 = {
 
 static const DaemonBandDescriptor *g_band = NULL;
 
-/* LORAHAM_SOCKET_DIR override (dev/test only; audit item 3) and the --id
- * names: resolved once, here, into static buffers -- every consumer keeps
+/* LORAHAM_SOCKET_DIR override (dev/test only) and the --id names:
+ * resolved once, here, into static buffers -- every consumer keeps
  * reading the immutable descriptor. Empty/unset env and no --id means the
  * production /run/loraham band defaults, byte for byte. */
 static DaemonBandDescriptor g_band_override;

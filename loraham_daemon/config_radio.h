@@ -7,7 +7,7 @@
 #include "radio_health.h"
 #include "radio_rf_defaults.h"
 
-/* --- GET RADIO (1.5.0): the radio parameters in effect ---------------------- */
+/* --- GET RADIO: the radio parameters in effect ----------------------------- */
 /*
  * Formatted from memory on the main loop, like GET STATUS: the replay record
  * (the last successful SET per key since boot or the last MODE switch,

@@ -362,7 +362,7 @@ static const char *access_first_port(bool seen_only)
 }
 
 /* The stick a line names: the serial or port asked for; without one, the
- * sole stick's serial, or its port when it has none (plan §3.2 F6); with
+ * sole stick's serial, or its port when it has none; with
  * several sticks, the unresolved candidate that governs the 2 s rule. */
 static const char *who_text(void)
 {
@@ -389,7 +389,7 @@ static const char *who_scan_expiry(void)
 /* A scan item that can keep the decision open: not openable on the monitor
  * context (ACCESS, another open error) in every mode; an unreadable serial
  * only when a serial is looked for (it could be the target; without a
- * selector it is not "no serial", DELTA-4-v3). */
+ * selector it is not "no serial"). */
 static bool scan_item_unknown(const loraham_ch341_scan_item *it)
 {
     if (it->openable == 0 || it->openable == -2)
@@ -545,7 +545,7 @@ static DaemonCh341SelectResult decide_port(char *why, size_t n)
     }
     if (it->openable != 1)                              /* ACCESS or another open error: the 2 s rule */
         return access_wait(why, n, g_port);
-    /* B4b (DEC-W35): the port names the stick, whatever its serial says (one, none, or
+    /* The port names the stick, whatever its serial says (one, none, or
      * unreadable); BOUND= reports what was read. */
     g_phase = PH_OPEN;
     return CH341_SEL_PENDING;

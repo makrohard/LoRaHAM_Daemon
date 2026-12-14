@@ -75,7 +75,7 @@ static int instance_lock_claim(const char *band, int *out_fd)
 int daemon_instance_lock_acquire(void)
 {
     /* Exactly one band per process; claim only its lock, keyed by --id when
-     * given (instance-<id>.lock), else by the band as before. */
+     * given (instance-<id>.lock), else by the band. */
     const char *id = daemon_instance_id();
     return instance_lock_claim(id ? id : daemon_band()->tag, &g_lock_fd);
 }

@@ -8,13 +8,11 @@
 #include "config_parser.h"
 #include "config_radio.h"
 
-/* Bodies moved verbatim from config_dispatch.h. */
-
-/* Stable per-command CONF reply: exactly one newline-
- * terminated response per complete command, delivered only to the requesting
- * client. GET STATUS/STATS/CHANNEL and GET CHANNEL NOSCAN answer with their
- * data line instead and never get a trailing OK. Queue-append failure closes the client (existing
- * slow-client policy). */
+/* Stable per-command CONF reply: exactly one newline-terminated response per
+ * complete command, delivered only to the requesting client. GET
+ * STATUS/STATS/CHANNEL and GET CHANNEL NOSCAN answer with their data line
+ * instead and never get a trailing OK. Queue-append failure closes the client
+ * (the slow-client policy). */
 static void config_dispatch_reply(ClientSlot *slot, const char *reply)
 {
     if (!client_output_queue_append(&slot->output,
@@ -92,7 +90,7 @@ void config_dispatch_apply_line(const char *line, void *user)
         return;
     }
 
-    /* GET RADIO (1.5.0): the parameters in effect, from memory (config_radio.h):
+    /* GET RADIO: the parameters in effect, from memory (config_radio.h):
      * no radio lock, no chip access; answered in every health state. */
     if(config_status_is_get_radio(upper_line)) {
         char radio[CONFIG_RADIO_LINE_MAX];
@@ -160,8 +158,8 @@ void config_dispatch_apply_line(const char *line, void *user)
         return;
     }
 
-    /* QUIT / EXIT (1.5.0): the reply is written first, then the same stop
-     * flag SIGTERM sets: the same exit (0), cleanup and bound, also during a
+    /* QUIT / EXIT: the reply is written first, then the same stop flag
+     * SIGTERM sets: the same exit (0), cleanup and bound, also during a
      * USB retry. Anyone who can open the CONF socket may send it (0660). */
     switch (config_status_is_quit(upper_line)) {
     case 1:
@@ -321,10 +319,9 @@ void config_dispatch_apply_line(const char *line, void *user)
         return;
     }
 
-    /* Reserved runtime setters with bad values: the dedicated
-     * matchers above only accept fully valid lines, so "SET CADWAIT=1" or
-     * "SET TXMODE=foo" used to fall through to the generic path and answer
-     * ERR UNKNOWN or ERR RADIO_NOT_READY. Classify them truthfully here,
+    /* Reserved runtime setters with bad values: the dedicated matchers
+     * above only accept fully valid lines, so "SET CADWAIT=1" or
+     * "SET TXMODE=foo" is classified here (ERR INVALID / ERR MALFORMED),
      * independent of radio readiness — no radio access either way. */
     switch (config_status_classify_reserved_setter(upper_line)) {
     case 1:
@@ -343,10 +340,10 @@ void config_dispatch_apply_line(const char *line, void *user)
         break;
     }
 
-    /* Guard B (1.5.0): a line that is no SET (by the parser, on the line as
-     * the client sent it) and none of the commands above is refused here,
-     * before the readiness gate and before the radio lock: an unknown query
-     * never waits for a TX in flight. */
+    /* A line that is no SET (by the parser, on the line as the client sent
+     * it) and none of the commands above is refused here, before the
+     * readiness gate and before the radio lock: an unknown query never
+     * waits for a TX in flight. */
     if(!config_parse_command(line).is_set) {
         printf("[%s] unknown command: %s\n", ctx->tag, line);
         fflush(stdout);
@@ -397,9 +394,8 @@ void config_dispatch_apply_line(const char *line, void *user)
                                          ctx->ctrl->mode,
                                          ctx->ctrl->getrssi_active);
 
-        /* Re-arm ONLY when the apply touched the radio: the
-         * unconditional callback+startReceive here destroyed a received,
-         * undrained packet even for unknown/rejected/no-op commands. */
+        /* Re-arm ONLY when the apply touched the radio: callback +
+         * startReceive would destroy a received, undrained packet. */
         if (apply_status == CONFIG_APPLY_APPLIED) {
             // beginFSK()/begin() clears the IRQ callback.
             ctx->ctrl->driver->setPacketReceivedAction(ctx->ctrl->rx_callback);
@@ -409,9 +405,9 @@ void config_dispatch_apply_line(const char *line, void *user)
                                         "CONFIG");
         } else if (apply_status == CONFIG_APPLY_HW_ERROR) {
             /* Fail closed: a mid-apply RadioLib failure leaves the RF
-             * configuration suspect — no last-known-good snapshot exists in
-             * v112, so the radio goes FAILED (TX/CONFIG gate closed, GET
-             * STATUS reports it) instead of pretending READY. */
+             * configuration suspect and no last-known-good snapshot exists,
+             * so the radio goes FAILED (TX/CONFIG gate closed, GET STATUS
+             * reports it) instead of pretending READY. */
             ctx->ctrl->health = RADIO_HEALTH_FAILED;
             printf("[%s] CONFIG hardware error: RADIO=FAILED (fail-closed)\n",
                    ctx->tag);

@@ -33,11 +33,11 @@ bool config_policy_lora_cr_valid(int cr)
     return cr >= 5 && cr <= 8;
 }
 
-/* Cap at 512 symbols: the old 65535 ceiling allowed a single
- * valid preamble of ~36 min at SF12/BW125. 512 covers every real profile
- * (boot uses 8/16); the merged effective-config airtime gate
- * (config_apply, CONFIG_POLICY_MAX_AIRTIME_MS) enforces the full
- * worst-case per-packet limit on top of this range. */
+/* Cap at 512 symbols: 65535 would allow a single valid preamble of
+ * ~36 min at SF12/BW125. 512 covers every real profile (boot uses
+ * 8/16); the merged effective-config airtime gate (config_apply,
+ * CONFIG_POLICY_MAX_AIRTIME_MS) enforces the full worst-case
+ * per-packet limit on top of this range. */
 bool config_policy_lora_preamble_valid(int preamble)
 {
     return preamble >= 6 && preamble <= 512;
@@ -67,39 +67,29 @@ bool config_policy_power_valid(int power)
 /*
  * Output power is family-specific, in both directions.
  *
- * SX127x, low end: 0 and 1 dBm are not reachable on PA_BOOST at all. RadioLib's
- * SX1278::setOutputPower maps 2..17 to PA_BOOST and anything below 2 to the RFO
- * pin -- a different output path, which on these boards is not the one the
- * antenna is connected to. Accepting 0 or 1 therefore did not mean "transmit
- * quietly", it meant "transmit into an unconnected pin", and the caller was
- * told the setting succeeded.
+ * SX127x, below 2: refused. RadioLib's SX1278::setOutputPower maps 2..17 to
+ * PA_BOOST and anything below 2 to the RFO pin, which on these boards is not
+ * the antenna path.
  *
  * SX127x, 18 and 19: refused with or without permission. The pinned RadioLib
- * checkOutputPower accepts 2..17 on PA_BOOST and special-cases exactly 20, and
- * rejects 18 and 19 with ERR_INVALID_OUTPUT_POWER. That is an API boundary,
- * not a silicon one (Semtech's own reference driver reaches them through the
- * boosted PA with OutputPower = power - 5); this daemon does not go around the
- * library. Rejecting them here turns a late, opaque driver error into an
- * early, specific one.
+ * checkOutputPower accepts 2..17 on PA_BOOST and exactly 20, and rejects 18
+ * and 19 (an API boundary, not a silicon one); this daemon does not go around
+ * the library, and refusing them here gives an early, specific error.
  *
  * SX127x, 20: the datasheet's +20 dBm mode (RegPaDac 0x87, section 5.4.3),
  * restricted to a transmit duty cycle <= 1 %, VSWR <= 3:1 at the antenna port
- * and VDD 2.4-3.7 V. Nothing in this daemon measures or enforces any of that
- * -- there is no duty-cycle governor, by decision -- so 20 is admitted ONLY
- * when the operator started the process with --high-power, the explicit
- * acknowledgement of that contract. The permission is per process, immutable,
- * and no CONF command can grant it. The driver pairs the setting with the
- * over-current limit the mode needs (sx127x_driver.cpp). On the LoRaHAM board
- * the 433 module is an amplified RFM98PW whose documentation does not specify
- * this drive condition; the permission is the same switch there, and that
- * case is documented as unvalidated (docs/hardware.md).
+ * and VDD 2.4-3.7 V. Nothing in this daemon measures or enforces that (no
+ * duty-cycle governor, by decision), so 20 is admitted ONLY when the process
+ * was started with --high-power, the operator's acknowledgement of that
+ * contract: per process, immutable, never granted by a CONF command. The
+ * driver pairs it with the over-current limit the mode needs
+ * (sx127x_driver.cpp). The LoRaHAM board's 433 module is an amplified RFM98PW
+ * whose documentation does not specify this drive condition; that case is
+ * documented as unvalidated (docs/hardware.md).
  *
- * SX1262 takes 0..20 always: its PA has a single output path and no such
- * restriction. A preset may raise the ceiling to what its manufacturer
- * specifies (the ELECROW Meshstick: +22 dBm, the SX1262's own maximum); only
- * that preset sets it, at startup. The values above 20 are admitted only with
- * --high-power, the same explicit acknowledgement as the SX127x +20 dBm mode
- * (1.5.0); on a preset whose ceiling is 20 the permission changes nothing.
+ * SX1262 takes 0..20 always: its PA has a single output path. A preset may
+ * raise the ceiling to the manufacturer's maximum (ELECROW Meshstick: +22
+ * dBm); values above 20 need --high-power, as the SX127x +20 dBm mode does.
  */
 #define CONFIG_POLICY_SX1262_POWER_MAX_DEFAULT 20
 

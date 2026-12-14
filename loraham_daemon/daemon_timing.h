@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* --- Millisekunden-Zeittyp -------------------------------------------- */
+/* --- Millisecond time type -------------------------------------------- */
 
 typedef int64_t DaemonTimeMs;
 

@@ -5,8 +5,6 @@
 #include <errno.h>
 #include <math.h>
 
-/* Bodies moved verbatim from config_status.h. */
-
 void config_status_trim_copy(char *dst,
                                            size_t dst_size,
                                            const char *src)
@@ -480,12 +478,12 @@ void config_status_format(char *buf,
              (ctrl && ctrl->cad_monitor_active.load()) ? 1 : 0,
              (double)(ctrl ? ctrl->cad_rssi_threshold_dbm.load()
                            : RADIO_CAD_RSSI_BUSY_THRESHOLD_DBM),
-             /* RXREADY (appended, audit P1-6): 1 = receiver armed; 0 = a
+             /* RXREADY (appended): 1 = receiver armed; 0 = a
               * re-arm failure is latched (retry running) or radio not
               * READY. */
              (radio_controller_ready(ctrl) &&
               !(ctrl && ctrl->rx_rearm_pending.load())) ? 1 : 0,
-             /* HIGHPOWER / CHIPFAMILY (appended, additive): the raw boot
+             /* HIGHPOWER / CHIPFAMILY (appended): the raw boot
               * permission and the running chip family. HIGHPOWER=1 on an
               * SX1262 is truthful and means nothing -- the family field is
               * what a reader combines it with. Neither reports the selected
@@ -493,26 +491,26 @@ void config_status_format(char *buf,
              (ctrl && ctrl->high_power_enabled) ? 1 : 0,
              daemon_chip_family_name(ctrl ? ctrl->chip_family
                                           : DAEMON_CHIP_FAMILY_SX127X),
-             /* OCP (appended, additive): the PA over-current limit in mA the
+             /* OCP (appended): the PA over-current limit in mA the
               * driver writes at every power level; 0 = protection off. */
              ctrl ? ctrl->ocp_ma : 100,
-             /* USBWAIT / ID (appended 1.3.0): the port a Meshstick daemon
+             /* USBWAIT / ID (appended): the port a Meshstick daemon
               * without a serial waits on, and the --id; "-" when none. */
              (ctrl && ctrl->usb_wait_port[0]) ? ctrl->usb_wait_port : "-",
-             /* BOUND (appended 1.3.0; both parts since 1.4.0): the open stick,
+             /* BOUND (appended): the open stick,
               * <serial>@<bus-port> (serial - / ?); "-" unless READY. */
              (ctrl && radio_controller_ready(ctrl) && ctrl->bound[0]) ? ctrl->bound : "-",
              (ctrl && ctrl->instance_id) ? ctrl->instance_id : "-",
-             /* RADIOERR / USBFAULT (1.5.0): the running --radio-error mode and
+             /* RADIOERR / USBFAULT (appended): the running --radio-error mode and
               * the USB stick's present-path faults since start ("-" on SPI). */
              (ctrl && ctrl->radio_error_retry) ? "retry" : "exit",
              usbfault,
-             /* FREQ / SF / POWER (appended 1.3.0): the values the CONF apply
+             /* FREQ / SF / POWER (appended): the values the CONF apply
               * path last applied, from the replay record, normalized
               * (config_status_applied); "-" for a key not set since boot or
               * the last MODE switch (the band default is in effect). */
              freq, sf, power,
-             /* CADSYM / CADPEAK / CADMIN (appended 1.6.2): the SX126x CAD
+             /* CADSYM / CADPEAK / CADMIN (appended): the SX126x CAD
               * parameters the next scan uses; AUTO = RadioLib's default; "-"
               * on SX127x, in FSK and without a radio. */
              cadsym, cadpeak, cadmin);
@@ -545,9 +543,8 @@ float config_status_live_rssi_dbm(RadioController *ctrl)
 
 /* The CHANNEL line for an already-decided pending state. `pending` is a SNAPSHOT taken by the
  * caller, exactly once per request: `received` can be cleared by the RX drain at any moment, and
- * a second load here could contradict the decision the caller already acted on. Legacy
- * GET CHANNEL in particular commits to its non-scanning branch on that load, so re-reading could
- * make it answer NOTSCANNED -- a state that command has never emitted. */
+ * a second load here could contradict the decision the caller already acted on: GET CHANNEL,
+ * committed to its non-scanning branch, would answer NOTSCANNED, which it never sends. */
 static void config_status_format_channel_snapshot(char *buf,
                                                                 size_t buf_size,
                                                                 RadioController *ctrl,
@@ -560,8 +557,7 @@ static void config_status_format_channel_snapshot(char *buf,
     //
     // NULL/UNREADY SAFE, and it has to be: config_dispatch answers GET CHANNEL before any
     // readiness gate, so `ctrl` can be absent entirely. The health and mode accessors already
-    // tolerate that; the threshold and tx_mode reads need their own guards. (As an inner branch
-    // this code was safe only because of the enclosing `ctrl && ctrl->received` test.)
+    // tolerate that; the threshold and tx_mode reads need their own guards.
     int tx_busy = (ctrl && ctrl->tx_busy.load()) ? 1 : 0;
 
     // `pending` is the caller's snapshot -- deliberately NOT re-read here. PENDING outranks
@@ -589,23 +585,16 @@ void config_status_format_channel_passive(char *buf,
                                                         size_t buf_size,
                                                         RadioController *ctrl)
 {
-    /* Snapshot `received` FIRST, into a local, before the RSSI read. Two reasons, and the second
-     * is why this is a local rather than an argument expression:
-     *   - the RX drain can clear it at any moment, so loading it afterwards would report
-     *     NOTSCANNED for a packet that was pending when the request arrived;
-     *   - argument evaluation order is UNSPECIFIED in C++, so passing the load as one argument
-     *     beside the RSSI read would leave the ordering up to the compiler.
+    /* Snapshot `received` FIRST, into a local, before the RSSI read: the RX drain can clear it
+     * at any moment (a later load would report NOTSCANNED for a packet that was pending when the
+     * request arrived), and C++ leaves argument evaluation order unspecified, so the load is not
+     * an argument beside the RSSI read.
      *
-     * The RSSI fields all carry the live reading, exactly as the pending branch has always
-     * reported them. This command must NOT reach for a truer packet RSSI:
-     * radio_controller_packet_rssi() takes radio_mutex with a BLOCKING lock_guard, and
-     * radio_controller.h's access rule is that no main-loop path may block on that mutex while a
-     * TX can be in flight -- the TX worker holds it across transmit(), seconds at SF12. This is
-     * the periodic status read, dispatched on the main loop, so blocking here would stall the
-     * daemon for a whole transmission and blow the client's 1 s read timeout.
-     * config_status_live_rssi_dbm() is safe precisely because it gates on tx_busy and uses
-     * try_to_lock. A genuine last-packet RSSI belongs to the RX path that already has the value,
-     * not to an opportunistic reread during a 3-second poll. */
+     * The RSSI fields carry the live reading. radio_controller_packet_rssi() is not used: it takes
+     * radio_mutex with a BLOCKING lock_guard, and the TX worker holds that mutex across transmit()
+     * (seconds at SF12); this main-loop read must never block on it (radio_controller.h) or the
+     * client's 1 s read timeout passes. config_status_live_rssi_dbm() gates on tx_busy and uses
+     * try_to_lock. */
     bool pending = (ctrl && ctrl->received.load());
     float live_rssi = config_status_live_rssi_dbm(ctrl);
 
@@ -624,15 +613,12 @@ void config_status_format_channel(char *buf,
     // Checked BEFORE the reads below, so a pending reply does not read the live-RSSI register
     // twice for one response.
     //
-    // The snapshot is passed DOWN rather than re-read: this command has now committed to its
-    // non-scanning branch, and a second load could see the packet already drained and answer
-    // NOTSCANNED -- a state legacy GET CHANNEL has never emitted and no existing client expects.
-    // Its pending branch has always meant PENDING unconditionally, and still does.
+    // The snapshot is passed DOWN rather than re-read: a second load could see the packet already
+    // drained and answer NOTSCANNED, which GET CHANNEL never sends; its pending branch always
+    // answers PENDING.
     if (ctrl && ctrl->received.load()) {
-        /* Legacy GET CHANNEL's pending branch has ALWAYS reported the live reading in all three
-         * RSSI fields. Unchanged here on purpose: this command's observable behaviour is not part
-         * of the repair, and neither command reaches for a truer packet RSSI -- see the note in
-         * the passive entry point above for why that would be unsafe here. */
+        /* GET CHANNEL's pending branch reports the live reading in all three RSSI fields (no packet
+         * RSSI: see config_status_format_channel_passive above). */
         float live_rssi = config_status_live_rssi_dbm(ctrl);
         config_status_format_channel_snapshot(buf, buf_size, ctrl, true, live_rssi);
         return;

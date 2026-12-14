@@ -1,7 +1,5 @@
 #include "daemon_tx_worker.h"
 
-/* Bodies moved verbatim from daemon_tx_worker.h. */
-
 void daemon_tx_worker_init(DaemonTxWorker *worker)
 {
     if (!worker)

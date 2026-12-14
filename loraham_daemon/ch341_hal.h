@@ -100,9 +100,9 @@ class Ch341Hal : public RadioLibHal, public DaemonHalControl {
     loraham_ch341 *device() const { return _dev; }
 
     /* ---- RadioLibHal ----------------------------------------------------- */
-    /* The status returns RadioLib 8 added are RADIOLIB_ERR_NONE on every path:
-     * failures go through failure() as before, and a refused read keeps its
-     * zero fill (Module skips the copy-out after a non-OK transfer). */
+    /* The status returns are RADIOLIB_ERR_NONE on every path: failures go
+     * through failure(), and a refused read keeps its zero fill (Module skips
+     * the copy-out after a non-OK transfer). */
     int16_t init() override { return RADIOLIB_ERR_NONE; }
     int16_t term() override { return RADIOLIB_ERR_NONE; }
 

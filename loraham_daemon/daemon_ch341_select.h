@@ -9,7 +9,7 @@
 /* --- Which Meshstick: selection at start and at every reopen ------------------ */
 /*
  * pine64 opens the first free 1A86:5512 (or, with a serial, the first whose 8
- * serial characters match). The rules on top (plan v10 §3.2):
+ * serial characters match). The rules on top:
  *   --usb-serial S        exactly one attached stick with S, no "unknown"
  *                         stick beside it; opened by S, checked after the open.
  *   no selector, 1 stick  plain open; its identity is remembered (the serial if

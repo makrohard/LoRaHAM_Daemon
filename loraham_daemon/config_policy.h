@@ -19,11 +19,6 @@ bool config_policy_lora_sync_valid(uint32_t sync);
  * drift over a long symbol stops being negligible. The boundary is
  * INCLUSIVE -- symbol time >= 16 ms -- matching RadioLib's own autoLDRO test.
  *
- * It lived in three places with two different boundaries: the driver's boot
- * path and RadioLib both used >=, while the airtime gate below used a strict >.
- * No SF/BW combination the validator accepts lands on exactly 16.000 ms, so
- * nothing ever differed on air -- but extracting a helper while leaving the
- * boundary ambiguous would only have preserved the disagreement in a new place.
  * This is the one definition; every caller uses it.
  */
 bool config_policy_lora_ldro_required(int sf, float bw_khz);

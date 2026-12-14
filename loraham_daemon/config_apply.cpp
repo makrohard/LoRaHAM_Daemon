@@ -55,7 +55,7 @@ static void config_apply_effective_load_defaults(ConfigApplyEffective *e)
     e->bw_khz = d->bandwidth_khz;
     e->cr = d->coding_rate;
     e->preamble = d->preamble_len;
-    /* FSK modem baseline = the established legacy switchMode values. */
+    /* FSK modem baseline: the switchMode() values. */
     e->fsk_br_kbps = 4.8f;
     e->fsk_preamble_bits = 16;
     e->set = true;
@@ -109,7 +109,7 @@ static bool config_apply_airtime_ok(const ConfigCommand &parsed,
      * prospective mode, not the largest the buffers could hold. The pure form
      * of the rule is required here: `SET MODE=FSK ...` is validated while the
      * controller still reports LoRa, so asking the controller would judge the
-     * command against the old 255-byte limit and let a configuration through
+     * command against the LoRa 255-byte limit and let a configuration through
      * on airtime the daemon will never produce. */
     const size_t worst_case_len = radio_tx_payload_limit(family, target_mode);
 

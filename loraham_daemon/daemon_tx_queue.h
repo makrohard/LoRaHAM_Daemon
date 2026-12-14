@@ -7,7 +7,7 @@
 #include "daemon_tx_executor.h"
 #include "daemon_tx_job.h"
 
-/* --- Interne TX-Warteschlange ------------------------------------------ */
+/* --- Internal TX queue ------------------------------------------------- */
 
 #ifndef DAEMON_TX_QUEUE_CAPACITY
 #define DAEMON_TX_QUEUE_CAPACITY 8
@@ -55,7 +55,7 @@ int daemon_tx_queue_pop(DaemonTxQueue *queue,
 
 size_t daemon_tx_queue_discard_all(DaemonTxQueue *queue);
 
-/* Testnaht: synchrones Leeren. */
+/* Test seam: synchronous drain. */
 size_t daemon_tx_queue_drain(DaemonTxQueue *queue,
                                            DaemonTxSendFn send_fn,
                                            void *send_ctx,

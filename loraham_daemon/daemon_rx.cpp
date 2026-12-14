@@ -266,7 +266,7 @@ static void daemon_finish_rx_packet(RadioController *ctrl,
     // Symmetric LoRa IRQ clearing: clear RxDone *after* readData() and before
     // re-arming, so the just-read packet cannot be re-delivered on the next
     // startReceive (standard SX127x order: readData -> clearIrq -> startReceive).
-    // FSK clears in daemon_clear_irq_after_rx_read and stays unchanged.
+    // FSK clears in daemon_clear_irq_after_rx_read.
     if (ctrl->mode == RADIO_MODE_LORA)
         ctrl->driver->clearIrq(0xFFFFFFFF);
 
@@ -288,15 +288,13 @@ static void daemon_prepare_rx_packet(RadioController *ctrl,
     // time* — SX127x::readData() reads PayloadCrcError (and the header's
     // CRC-on-payload bit), SX126x::readData() reads CRC_ERR / HEADER_ERR —
     // and returns RADIOLIB_ERR_CRC_MISMATCH / RADIOLIB_ERR_LORA_HEADER_DAMAGED
-    // so that daemon_rx_read_ok() drops the frame. Clearing the flags here
-    // wiped that evidence first: every corrupted frame read as ERR_NONE and was
-    // handed to the clients as valid (seen on the air 2026-09-13: a chat frame
-    // at -120.75 dBm / SNR -6.75 delivered with bit errors in callsign and
-    // text although CRC=1 on both sides). readData() clears the flags itself
-    // after the read; daemon_finish_rx_packet() clears again before re-arming.
+    // so that daemon_rx_read_ok() drops the frame. Clearing the flags first
+    // would wipe that evidence: a corrupted frame would read as ERR_NONE and
+    // reach the clients as valid. readData() clears the flags itself after
+    // the read; daemon_finish_rx_packet() clears again before re-arming.
     //
     // FSK: never clear before reading the FIFO — writing IRQ flags here can set
-    // FifoOverrun and empty the FIFO (unchanged).
+    // FifoOverrun and empty the FIFO.
 }
 
 static int daemon_rx_packet_length(RadioController *ctrl)

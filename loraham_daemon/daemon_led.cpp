@@ -175,7 +175,7 @@ void daemon_led_set_pin(int, int)
 }
 #endif
 
-/* --- Bodies moved verbatim from daemon_radio_runtime.h (D3; hosted here so LED logic links without the TX runtime) --- */
+/* --- LED runtime helpers: here so LED logic links without the TX runtime --- */
 
 void daemon_radio_runtime_led(RadioController *ctrl,
                                             int state)

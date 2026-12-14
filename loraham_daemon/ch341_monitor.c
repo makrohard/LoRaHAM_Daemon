@@ -325,8 +325,7 @@ int loraham_ch341_mon_present_bound(loraham_ch341_mon *m)
 
     if (!m->bound)
         return 0;
-    /* One line names the look that decided and the ones not called (the
-     * live proof reads it). */
+    /* One line names the look that decided and the ones not called. */
     r = bound_in_list(m);                    /* look #1 */
     if (r <= 0) {
         printf("[CH341] presence check: %s at list #1 (drain and list #2 not called)\n",
