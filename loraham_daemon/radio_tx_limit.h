@@ -9,9 +9,8 @@
 /* --- How many payload bytes one frame may carry -------------------------- */
 /*
  * SX127x in FSK has a 64-byte FIFO, and variable-length packet mode puts the
- * length byte INTO that FIFO -- so the largest payload that fits is 63. Before
- * this rule the daemon accepted 255 in every mode, and an oversized FSK frame
- * went to the radio to fail there, or worse, partially.
+ * length byte INTO that FIFO -- so the largest payload that fits is 63. A
+ * larger FSK frame would fail at the radio, or worse, partially.
  *
  * This is a RADIO-MODE constraint, and it is deliberately NOT expressed by
  * narrowing the three 255 constants. They are different things:
@@ -28,9 +27,9 @@
  * The PURE form is the canonical one, and the reason is the CONFIG airtime
  * gate: it evaluates a PROSPECTIVE configuration. `SET MODE=FSK ...` is
  * validated while the controller still reports LoRa, so a helper that asked
- * the controller would compute the gate against the old 255 limit and let
- * through a configuration the daemon cannot actually send. CONFIG must pass
- * `validation.target_mode`, which config_apply.cpp already carries.
+ * the controller would compute the gate against the LoRa 255 limit and let
+ * through a configuration the daemon cannot actually send. CONFIG passes
+ * `validation.target_mode` (config_apply.cpp).
  */
 size_t radio_tx_payload_limit(DaemonChipFamily family, RadioMode_t mode);
 

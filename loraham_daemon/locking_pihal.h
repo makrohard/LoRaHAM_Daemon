@@ -217,7 +217,7 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
      * passed below. If a profile ever needs pulls, this is the place.
      *
      * RadioLib 8 gives the HAL methods a status return. Every one here returns
-     * RADIOLIB_ERR_NONE: the failures are handled above as before (latched,
+     * RADIOLIB_ERR_NONE: the failures are handled above (latched,
      * fatal or zero-filled), and Module::init() stops at a non-OK init(), so an
      * error code would skip the chip detection whose result the startup path
      * reads together with the latch. */

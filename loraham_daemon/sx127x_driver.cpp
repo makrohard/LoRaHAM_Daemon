@@ -50,9 +50,8 @@ const char *Sx127xDriver::chipName() const
 }
 
 /* --- Boot init with the RF defaults ---------------------------------------- */
-// The setter order is exactly that of the pre-driver initialisation
-// (daemon_radio_init): frequency, SF, BW, sync word, preamble, CR, CRC, LDRO,
-// power. LDRO < 0 means autoLDRO() only; >= 0 means forceLDRO(value).
+// Setter order: frequency, SF, BW, sync word, preamble, CR, CRC, LDRO, power.
+// LDRO < 0 means autoLDRO() only; >= 0 means forceLDRO(value).
 
 int16_t Sx127xDriver::begin(const RadioRfDefaults *defaults)
 {
@@ -133,7 +132,7 @@ int16_t Sx127xDriver::switchMode(RadioMode_t mode,
         return RADIOLIB_ERR_NULL_POINTER;
 
     if (mode == RADIO_MODE_FSK) {
-        /* FSK modem params stay the established legacy values (RadioLib
+        /* FSK modem params are fixed (RadioLib
          * defaults: 4.8 kbps / 5 kHz dev / family RXBW raster) — only the
          * frequency comes from the band so the process never parks off-band. */
         ConfigFSK_t cfg;
@@ -208,33 +207,23 @@ int16_t Sx127xDriver::applyAutoLdro()
  * The two are one setting. See the header for why this exists and why it is
  * called from three places.
  *
- * Provenance, so a later reader does not have to guess which numbers are
- * datasheet and which are ours:
+ * Provenance (all datasheet or RadioLib, none ours):
  *
  *   100 mA   the SX1276 silicon OCP default
  *    60 mA   what RadioLib pins it to, inside begin() AND beginFSK()
  *    87 mA   datasheet IDDT typical at +17 dBm on PA_BOOST
  *
- * The defect is that 60 mA sits BELOW the typical draw, so the protection can
- * trip during ordinary transmission. Restoring the silicon default fixes that
- * and asserts nothing of our own.
- *
- * An earlier version of this repair used 120 mA -- a margin we selected for
- * temperature and VSWR headroom, explicitly subject to a bench measurement.
- * That measurement needs a current meter on the PA supply, and no meter is
- * available for this work. Rather than ship an unmeasured number of our own
- * invention, the value is the chip's documented default: it needs no evidence
- * beyond the datasheet, and it leaves the part exactly as protected as an
- * unconfigured one. If a meter ever shows that +17 dBm into a real mismatch
- * needs more headroom, the number can rise -- with evidence behind it.
+ * 60 mA sits BELOW the typical draw, so the protection can trip during
+ * ordinary transmission. The silicon default leaves the part as protected as
+ * an unconfigured one; a higher margin of our own needs a current measurement
+ * on the PA supply first.
  *
  * setCurrentLimit accepts 45-240 mA, or 0 for "off"; 100 mA is OcpTrim 11.
  * The validator keeps SX127x to 2..17 dBm -- plus exactly 20 under the
  * --high-power permission -- so PA_BOOST is the only path this configures.
  *
- * One value at every power level, +20 dBm included: the process's --ocp, or
- * 100 mA without it. 1.2.0 raised the limit to 140 mA at exactly +20; that
- * pairing is gone by the maintainer's decision, so +20 without --ocp runs on
+ * One value at every power level, +20 dBm included (maintainer's decision):
+ * the process's --ocp, or 100 mA without it. +20 without --ocp runs on
  * 100 mA, which the datasheet's 120 mA typical draw at +20 (2.5.1) suggests
  * will limit the amplifier. The startup notice says so (daemon_ocp_boot.cpp),
  * and an operator who wants +20 at full drive gives --ocp.
@@ -375,7 +364,7 @@ std::chrono::microseconds Sx127xDriver::cadDeadline() const
  * (RadioLib #1906), so the rule is the daemon's own here: RegModemConfig2
  * RxPayloadCrcOn set and RegHopChannel CrcOnPayload clear -> the same code.
  * Both are read before readData(), which clears the frame's flags; a payload
- * CRC error keeps RadioLib's RADIOLIB_ERR_CRC_MISMATCH, as before.
+ * CRC error keeps RadioLib's RADIOLIB_ERR_CRC_MISMATCH.
  */
 int16_t Sx127xDriver::readData(uint8_t *data, size_t len)
 {

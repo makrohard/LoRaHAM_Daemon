@@ -35,9 +35,9 @@ static inline uint32_t radio_bps_from_kbps(float kbps)
 /*
  * The SX126x TCXO reference voltage on DIO3. The hardware profiles hold it as a
  * float: 0 (or less) = a crystal, no TCXO; otherwise one of the eight voltages
- * the chip offers, matched within 1 mV as RadioLib 7's setTCXO() did. Any other
- * value is refused (false), and begin() returns RADIOLIB_ERR_INVALID_TCXO_VOLTAGE
- * without touching the chip, which is what RadioLib 7 returned for it.
+ * the chip offers, matched within 1 mV (RadioLib 7's setTCXO() tolerance). Any
+ * other value is refused (false), and begin() returns
+ * RADIOLIB_ERR_INVALID_TCXO_VOLTAGE without touching the chip.
  */
 static inline bool radio_tcxo_voltage(float volts, RadioLibTCXOVoltage_t *out)
 {

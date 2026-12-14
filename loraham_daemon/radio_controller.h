@@ -78,7 +78,7 @@ struct RadioController {
     RadioMode_t mode;
     std::atomic<bool> received;
     std::atomic<bool> rx_rearm_pending;
-    /* Consecutive failed re-arms (P1-6): reset on success; at the threshold
+    /* Consecutive failed re-arms: reset on success; at the threshold
      * the radio escalates to FAILED instead of staying READY-but-deaf. */
     std::atomic<uint32_t> rx_rearm_consecutive_failures;
     /* Next retry time (ms, monotonic); retries back off to 1 Hz instead of

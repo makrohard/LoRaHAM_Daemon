@@ -53,7 +53,7 @@ void radio_channel_reconcile_fds(RadioChannelIo *ch, EventLoopSet *set);
 void radio_channel_accept_ready(RadioChannelIo *ch, const EventLoopReadySet *ready);
 void radio_channel_flush_ready(RadioChannelIo *ch, const EventLoopReadySet *ready);
 
-/* Live-RSSI reads moved into the RadioDriver (RadioDriver::readLiveRssi):
- * the raw register access is chip-specific and lives in the driver. */
+/* Live-RSSI reads are chip-specific and live in the driver
+ * (RadioDriver::readLiveRssi). */
 
 #endif

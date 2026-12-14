@@ -147,6 +147,6 @@ void radio_channel_flush_ready(RadioChannelIo *ch, const EventLoopReadySet *read
 }
 
 /* --- Channel RSSI -------------------------------------------------------- */
-// Live RSSI now lives in the chip-specific driver
-// (RadioDriver::readLiveRssi); only socket and client logic remains here.
+// Live RSSI is read by the chip-specific driver (RadioDriver::readLiveRssi);
+// only socket and client logic is here.
 

@@ -72,10 +72,10 @@ static inline bool radio_cad_table_bw(float bw_khz)
  * bandwidth leaves the field to RadioLib's default.
  *
  * Table: measured on two SX1262 boards at one site, BW 125 kHz, idle channel
- * (sweep S 2848cb4f, pick rule NOTE f6ec9c83, 200-probe guard at another hour,
- * detection leg D with real frames; RESULTS 8a73d7ea). Each entry is the lowest
- * detPeak with 0/40 BUSY at rest on both boards at it and one step above, and
- * guard counts are BUSY/200 on the two boards. RadioLib's detPeak SF+13 reads
+ * (a detPeak sweep, a 200-probe guard at another hour, detection with real
+ * frames). Each entry is the lowest detPeak with 0/40 BUSY at rest on both
+ * boards at it and one step above; guard = BUSY/200 and detection = detected
+ * share of real frames, on the two boards. RadioLib's detPeak SF+13 reads
  * BUSY on that noise floor at SF8 and up (SF12: 33/40). An entry of
  * RADIOLIB_SX126X_CAD_PARAM_DEFAULT (0xFF) leaves the field to RadioLib, the
  * bytes of the no-argument scanChannel().
@@ -85,17 +85,17 @@ static inline RadioCadScanParams radio_cad_sx126x_params(int sf, float bw_khz,
 {
 #define D_ RADIOLIB_SX126X_CAD_PARAM_DEFAULT
     static const RadioCadScanParams bw125[6] = {
-        /* SF7: no detection leg D (PREAMBLE range), so RadioLib's default. */
+        /* SF7: no detection run (PREAMBLE range), so RadioLib's default. */
         { D_, D_, D_ },
-        /* SF8: S + NOTE + guard 0/1 + D R_b/R_t 1.00/1.00 on both. */
+        /* SF8: guard 0/1, detection 1.00/1.00. */
         { RADIOLIB_SX126X_CAD_ON_4_SYMB, 23, 10 },
-        /* SF9: S + NOTE + guard 0/1 (26 failed: 0/3) + D 1.00/1.00 on both. */
+        /* SF9: guard 0/1 (detPeak 26 failed: 0/3), detection 1.00/1.00. */
         { RADIOLIB_SX126X_CAD_ON_4_SYMB, 27, 10 },
-        /* SF10: S + NOTE + guard 0/0 + D 1.00/1.00 on both. */
+        /* SF10: guard 0/0, detection 1.00/1.00. */
         { RADIOLIB_SX126X_CAD_ON_4_SYMB, 27, 10 },
-        /* SF11: S + NOTE + guard 0/0 + D 1.00/1.00 on both. */
+        /* SF11: guard 0/0, detection 1.00/1.00. */
         { RADIOLIB_SX126X_CAD_ON_4_SYMB, 28, 10 },
-        /* SF12: S + NOTE + guard 1/1 + D 1.00/1.00 on both. */
+        /* SF12: guard 1/1, detection 1.00/1.00. */
         { RADIOLIB_SX126X_CAD_ON_4_SYMB, 31, 10 },
     };
     RadioCadScanParams p = { D_, D_, D_ };

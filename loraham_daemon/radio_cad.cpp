@@ -3,7 +3,6 @@
 #include "daemon_cad_monitor.h"
 #include "daemon_timing.h"
 
-/* Bodies moved verbatim from radio_cad.h and daemon_cad_monitor.h. */
 
 const char *radio_cad_probe_status_name(RadioCadProbeStatus status)
 {
@@ -127,12 +126,10 @@ static bool radio_cad_rx_in_progress(RadioController *ctrl)
 /*
  * Stop reception, then decide whether a packet is pending.
  *
- * Asking the chip for RxDone is only meaningful if the receiver can no longer
- * produce a new one. An earlier version asked while RX was still running, which
- * narrowed the window instead of closing it: the query could return false and a
- * packet complete microseconds later, before the probe detached DIO0 and
- * entered CAD -- and the restore path then cleared the IRQs and forced
- * received=false, so the packet was gone.
+ * Asking the chip for RxDone is only meaningful once the receiver cannot
+ * produce a new one: asked while RX runs, the query can return false and a
+ * packet complete microseconds later, before the probe detaches DIO0 and
+ * enters CAD -- and the restore path then clears the IRQs, so it is lost.
  *
  * So: standby() first, with the IRQ flags untouched and the RX callback still
  * installed, and only then look. After standby the answer cannot change under
@@ -172,8 +169,7 @@ static bool radio_cad_quiesce_and_check_rx(RadioController *ctrl, bool *pending)
 }
 
 /*
- * The other half of radio_cad_restore_rx_after_probe(), and the half that was
- * missing.
+ * The other half of radio_cad_restore_rx_after_probe().
  *
  * startChannelScan() remaps DIO0 from RxDone to **CadDone**. The daemon's
  * packet-received alert is attached to that same pin, so when the scan
@@ -181,16 +177,10 @@ static bool radio_cad_quiesce_and_check_rx(RadioController *ctrl, bool *pending)
  * the main loop then reads a FIFO that still holds the PREVIOUS packet and
  * delivers it to every client a second time.
  *
- * Measured, not reasoned: ten unique frames sent between the two boxes arrived
- * as sixteen receptions, five of them exact duplicates with identical RSSI and
- * SNR. The baseline daemon on the same board and the same test duplicated none
- * -- its blocking scanChannel() spins on sched_yield() and never sleeps, so the
- * alert thread rarely got to run before the flags were cleared again. Polling
- * the result register with a real 1 ms sleep gives that thread the CPU every
- * time, which turned a latent race into a reliable defect.
- *
- * The TX path has done exactly this since before the repair (daemon_tx.cpp:118)
- * for the same reason; the CAD path simply never did.
+ * The SX127x scan polls its result with a real 1 ms sleep, which gives the
+ * alert thread the CPU on every scan, so without the detach the duplicate is
+ * the normal case, not a rare race. The TX path detaches for the same reason
+ * (daemon_tx.cpp).
  */
 static void radio_cad_detach_rx_before_probe(RadioController *ctrl)
 {
@@ -222,42 +212,23 @@ void radio_cad_restore_rx_after_probe(RadioController *ctrl)
 }
 
 /*
- * HW-3: the modem and the receiver must be checked BEFORE the radio is touched,
- * not after.
- *
- * Both conditions make a reading meaningless, and both are reachable:
+ * The modem and the receiver are checked BEFORE any radio call, in every probe;
+ * either condition makes a reading meaningless:
  *
  *   - Not in LoRa mode. Every probe here reads a LoRa RSSI register or runs a
- *     LoRa CAD; in FSK the answer describes a different modem. The checks
- *     existed, but they sat AFTER the register read.
+ *     LoRa CAD; in FSK the answer describes a different modem.
  *   - An RX re-arm is pending. The datasheet defines RSSI only while the
  *     receiver has been active for TS_RE + TS_RSSI; a value read in standby is
- *     undefined. This is not hypothetical: the daemon deliberately retries a
- *     failed re-arm before escalating to FAILED, and config_status.cpp folds
- *     rx_rearm_pending into RXREADY, so READY with the receiver temporarily not
- *     armed is a real state. Without this guard an undefined standby reading
- *     would become a FREE or BUSY verdict during a re-arm incident -- and a
- *     false FREE is a transmission on top of someone else.
+ *     undefined. READY with a re-arm pending is a real state (a failed re-arm
+ *     is retried before FAILED; config_status.cpp folds rx_rearm_pending into
+ *     RXREADY), and a false FREE is a transmission on top of someone else.
  *
- * UNAVAILABLE already means "state untouched, no verdict": the CAD monitor
- * skips the sample and the TX gate ends the attempt rather than sending anyway.
- * So no new state is needed, only the check in the right place.
- *
- * "The right place" is BEFORE any radio call, in EVERY probe. An earlier
- * version of this repair let the two active probes take their RSSI snapshot
- * first, reasoning that a snapshot is a harmless register read. It is not, in
- * FSK: RadioDriver::getRSSI() delegates to RadioLib's ordinary getRSSI(),
- * whose FSK branch calls startReceive() -- which rewrites the DIO mapping and
- * clears ALL IRQ flags, so it can discard a received packet -- reads the
- * register, and drops the chip back to standby. That is exactly the
- * destructive sequence HW-3 exists to remove, and GET CHANNEL runs through
- * this path. Only Sx127xDriver::rssiProbe(), which calls getRSSI(false, true),
- * skips the receive.
- *
- * So: gate first. Outside LoRa, take the snapshot with rssiProbe() -- GET
- * CHANNEL keeps reporting an FSK RSSI -- and return UNAVAILABLE without
- * scanning. Inside LoRa the existing call is a pure register read and keeps
- * the packet-RSSI semantics GET CHANNEL has always reported.
+ * Not even an RSSI snapshot comes first: in FSK RadioLib's ordinary getRSSI()
+ * calls startReceive(), which rewrites the DIO mapping and clears ALL IRQ
+ * flags, so it can discard a received packet. Outside LoRa the snapshot uses
+ * rssiProbe() (non-destructive, no receive), so GET CHANNEL still reports an
+ * FSK RSSI, and the probe returns UNAVAILABLE ("state untouched, no verdict":
+ * the CAD monitor skips the sample and the TX gate ends the attempt).
  */
 static bool radio_cad_probe_preconditions_ok(const RadioController *ctrl)
 {
@@ -374,7 +345,7 @@ RadioCadProbeResult radio_cad_try_probe(RadioController *ctrl)
         return result;
     }
 
-    /* Gate BEFORE any radio call (see the note above radio_cad_detach...). */
+    /* Gate BEFORE any radio call (see radio_cad_probe_preconditions_ok()). */
     if (ctrl->rx_rearm_pending.load())
         return result;
 

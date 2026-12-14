@@ -38,11 +38,10 @@
 #include <time.h>
 
 
-/* --- Daemon-Socket-Pfadwahl -------------------------------------------------
- * systemd-Deployments servieren die Sockets unter /run/loraham, direkte/
- * Benutzer-Starts unter /tmp (LORAHAM_SOCKET_DIR). Ein Build funktioniert in
- * beiden Welten: nimm den Pfad, unter dem der Daemon-Socket tatsaechlich
- * existiert, sonst den /tmp-Fallback. */
+/* --- Daemon socket path ------------------------------------------------------
+ * systemd deployments serve the sockets under /run/loraham, direct user
+ * starts under /tmp (LORAHAM_SOCKET_DIR). One build works with both: take the
+ * path where the daemon socket exists, else the /tmp fallback. */
 #include <sys/stat.h>
 static const char *loraham_sockpath(const char *runp, const char *tmpp)
 {
@@ -55,7 +54,7 @@ static const char *loraham_sockpath(const char *runp, const char *tmpp)
 
 /* --data-socket / --conf-socket: a path given on the command line is used as
  * is for every open of that socket; without it each open evaluates the macro
- * above, exactly as before (so a daemon started later is still found). */
+ * above (so a daemon started later is still found). */
 static const char *g_data_socket_opt = NULL;
 static const char *g_conf_socket_opt = NULL;
 
@@ -446,20 +445,12 @@ static void wait_for_tx_complete(long before) {
         now = tx_completed_count();
         if (now < 0 || now <= before) continue;
         /* The counter belongs to the BAND daemon, not to us: another client of the
-           same band moves it too. The BUSY check below catches the case where such
-           a frame finishes while OURS is in the air.
-
-           It does not catch the other one -- a foreign frame finishing while ours
-           is still queued behind the channel-free wait, because tx_busy is only
-           set at acquire, after that wait, so BUSY reads 0 for a frame that has
-           not started. What makes this safe is not the check but the product
-           rule: one app stack per band daemon (chat is refused while another
-           holds 433), so in a supported deployment this counter IS ours alone. A
-           second client started by hand on the same band sits outside that rule.
-
-           Closing it properly belongs in the daemon, which is the only party that
-           knows when its TX worker released the radio -- a daemon behaviour
-           change, not a client patch. So: rule is the proof, check is the belt. */
+           same band moves it too. The BUSY check below catches such a frame
+           finishing while OURS is in the air, not one finishing while ours still
+           waits for a free channel (tx_busy is set only at acquire). The product
+           rule covers that: one app stack per band daemon (chat is refused while
+           another holds 433), so in a supported deployment this counter is ours
+           alone; a second client started by hand on the same band is outside it. */
         if (tx_busy_state() != 1) return;
     }
 }
@@ -659,7 +650,7 @@ void send_aprs(const char *text) {
     int split_freq;
     if (strlen(text) == 0) return;
     /* With TX == RX there is nothing to retune, so there is nothing to wait for:
-       skip the whole dance and keep that configuration as fast as it ever was. */
+       skip the wait. */
     split_freq = (strcmp(TX_FREQ, RX_FREQ) != 0);
     /* Snapshot BEFORE retuning: we wait for this number to move, so a stale
        read here would be indistinguishable from a completed transmit. */
@@ -682,8 +673,7 @@ void send_aprs(const char *text) {
     }
     if (split_freq) {
         /* The frame is only QUEUED at this point. Retuning now would move the
-           radio out from under a transmission still in progress -- that is the
-           bug this waits out. */
+           radio out from under a transmission still in progress. */
         wait_for_tx_complete(tx_before);
         send_lora_config(RX_FREQ);
     }
@@ -750,7 +740,7 @@ int lorachat_connect_data(void)
 }
 
 /* A --conf-socket path is checked once at start (the default is not: CONF
- * opens stay per command, as before). */
+ * opens stay per command). */
 int lorachat_check_conf(void)
 {
     if (!g_conf_socket_opt)

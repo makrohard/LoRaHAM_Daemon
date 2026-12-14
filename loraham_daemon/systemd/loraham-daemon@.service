@@ -11,7 +11,7 @@ Type=simple
 # The daemon runs UNPRIVILEGED as the dedicated system user `loraham`
 # (create it before enabling: see README "systemd deployment"). Hardware
 # access comes from the Raspberry Pi OS device groups spi and gpio, not from
-# root. Client separation (audit P1) is carried by the lock FILES: they are
+# root. Client separation is carried by the lock FILES: they are
 # owner-only 0600, so members of the client group loraham can never hold an
 # instance/SPI/GPIO lock, block startup, or force a runtime SPI timeout.
 # Sockets are 0660 loraham:loraham (UMask=0007 + the setgid socket dir), so

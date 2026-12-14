@@ -186,7 +186,7 @@ int16_t Sx1262Driver::switchMode(RadioMode_t mode,
 
     if (mode == RADIO_MODE_FSK) {
         sf_.store(0);   /* no LoRa CAD in FSK */
-        /* FSK modem params stay the established legacy values (4.8 kbps,
+        /* FSK modem params are fixed (4.8 kbps,
          * 5 kHz deviation, 156.2 kHz RX bandwidth, 10 dBm, 16 preamble bits);
          * only the frequency comes from the band. TCXO always applied. */
         if (!sx1262_set_oscillator(radio_.get(), tcxo_voltage_))
@@ -511,10 +511,6 @@ float Sx1262Driver::rssiProbe()
  * The SX126x latches RxDone in its IRQ status the moment a packet finishes
  * arriving, so it answers even when the alert thread has not run. The bit is
  * the same in LoRa and FSK on this chip, so no modem check is needed.
- *
- * This exists because the first version of the repair gave RadioDriver a
- * default of false and overrode it only on SX127x -- which left the Waveshare
- * profile, whose active CAD is enabled, running the unprotected path.
  */
 bool Sx1262Driver::rxDonePending()
 {
@@ -531,7 +527,7 @@ bool Sx1262Driver::rxDonePending()
  * preamble: a CAD probe every 50 ms would land before it most of the time.
  * PREAMBLE_DETECTED comes a few symbols in. The DIO1 mask is unchanged, so the
  * RX callback still fires on RxDone only. The CAD probe is LoRa-only, so FSK
- * keeps RadioLib's own no-argument call, as before.
+ * keeps RadioLib's own no-argument call.
  */
 int16_t Sx1262Driver::startReceive()
 {

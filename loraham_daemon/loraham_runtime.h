@@ -52,9 +52,8 @@
                                                * radio was live. systemd MAY
                                                * restart (Restart=on-failure) */
 
-/* Former name, kept so an out-of-tree caller does not break silently. The
- * concept was widened from "SPI" to "radio I/O" when GPIO failures started
- * exiting through it, which they always did in practice. */
+/* Alias kept so an out-of-tree caller still builds; exit 5 covers GPIO
+ * failures too, hence the wider name above. */
 #define LORAHAM_EXIT_RUNTIME_SPI_ERROR LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR
 
 static inline const char *loraham_runtime_dir(void)
@@ -153,7 +152,7 @@ static inline int loraham_open_lock_file_at(int dirfd, const char *name)
     /* Owner-only: instance/SPI/GPIO locks are HARDWARE ownership —
      * a loraham-group socket client must never be able to hold one and
      * block startup or force a runtime SPI timeout. 0600 on create, and
-     * fchmod() below also corrects files created by earlier builds. */
+     * fchmod() below also tightens an existing file. */
     int fd = openat(dirfd, name, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
 
     if (fd < 0) {

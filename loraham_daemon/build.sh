@@ -410,11 +410,9 @@ compiler_flags() {
 
   if [[ "$strict_build" == true ]]; then
     cxxflags+=(-Werror)
-    # ...but NOT for a dependency's own #warning. RadioLib's PiHal.h warns when the system
-    # lgpio is older than 0.2.2, which is true of every Debian/Ubuntu package today, so
-    # -Werror turned a third-party notice into a build failure and no strict build could ever
-    # run. -isystem does not help: GCC honours an explicit #warning even in a system header.
-    # The notice still prints; it just no longer fails a build we do not control the cause of.
+    # ...but NOT for a dependency's own #warning: RadioLib's PiHal.h warns when the system
+    # lgpio is older than 0.2.2 (every Debian/Ubuntu package), and -isystem does not help
+    # (GCC honours an explicit #warning even in a system header). The notice still prints.
     cxxflags+=(-Wno-error=cpp)
   fi
 
@@ -545,9 +543,9 @@ build_daemon() {
     measured="$(attest_pinedio "$pinedio_dir")"
     build_ch341_lib "$measured"
   else
-    # A library left in the output directory by an earlier build would no
-    # longer belong to this binary: remove it, so the bundle says what this
-    # build made.
+    # A library left in the output directory by an earlier build does not
+    # belong to this binary: remove it, so the bundle says what this build
+    # made.
     local stale_lib
     stale_lib="$(dirname -- "$DAEMON_OUT")/lib/libloraham-ch341.so"
     if [[ -e "$stale_lib" ]]; then

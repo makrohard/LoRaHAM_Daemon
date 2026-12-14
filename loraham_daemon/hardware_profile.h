@@ -10,7 +10,7 @@ extern "C" {
  * A HardwareProfile describes wiring and silicon for THE one radio of a
  * process (one daemon process per band). Presets are selected with the flat
  * CLI flag `--hw <preset>` (default: "loraham", which resolves per band to the
- * wiring hardcoded before profiles existed).
+ * LoRaHAM board's wiring for that band).
  *
  * Pin semantics are family-dependent (RadioLib Module(hal, cs, irq, rst, gpio)):
  *   SX127x: irq = DIO0, gpio = DIO1
@@ -60,7 +60,7 @@ typedef struct {
                                 * not support it, and a family-wide answer
                                 * would have no way to say so.
                                 *
-                                * SX127x no longer needs DIO1 for this. The
+                                * SX127x does not need DIO1 for this. The
                                 * driver polls the latched CadDone/CadDetected
                                 * bits in RegIrqFlags instead of waiting on the
                                 * pin, so the verdict comes off the chip and
@@ -117,7 +117,7 @@ bool daemon_hardware_profile_resolve(int band);
  * true when the kernel owns CE0/CE1 (/dev/spidev0.1 exists). Then a radio on
  * GPIO 8 uses spidev0.0 and one on GPIO 7 spidev0.1, with CS = NC: every
  * register exchange is one kernel message with its CS held by the kernel, so
- * a process that drives the bus without spi0.lock can no longer interleave
+ * a process that drives the bus without spi0.lock cannot interleave
  * with it. `cs` keeps naming the wired line (diagnostics); it is dropped from
  * `claimed` and passed to RadioLib as NC. Returns false (refuse to start) for any other CS line in that
  * mode: spidev0.0 would also assert CE0 = GPIO 8 on its transfers. Without
