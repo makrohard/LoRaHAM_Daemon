@@ -73,8 +73,8 @@ static inline bool radio_cad_table_bw(float bw_khz)
  *
  * Table: measured on two SX1262 boards at one site, BW 125 kHz, idle channel
  * (a detPeak sweep, a 200-probe guard at another hour, detection with real
- * frames). Each entry is the lowest detPeak with 0/40 BUSY at rest on both
- * boards at it and one step above; guard = BUSY/200 and detection = detected
+ * frames). SF8-12 use measured detPeak values that passed the idle sweep and
+ * guard. SF7 uses RadioLib's default. Guard = BUSY/200 and detection = detected
  * share of real frames, on the two boards. RadioLib's detPeak SF+13 reads
  * BUSY on that noise floor at SF8 and up (SF12: 33/40). An entry of
  * RADIOLIB_SX126X_CAD_PARAM_DEFAULT (0xFF) leaves the field to RadioLib, the

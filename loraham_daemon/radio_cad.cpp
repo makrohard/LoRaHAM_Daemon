@@ -176,10 +176,9 @@ static bool radio_cad_quiesce_and_check_rx(RadioController *ctrl, bool *pending)
  * the main loop then reads a FIFO that still holds the PREVIOUS packet and
  * delivers it to every client a second time.
  *
- * The SX127x scan polls its result with a real 1 ms sleep, which gives the
- * alert thread the CPU on every scan, so without the detach the duplicate is
- * a frequent result, not a rare race. The TX path detaches for the same reason
- * (daemon_tx.cpp).
+ * The SX127x scan sleeps 1 ms between polls, giving the alert thread time to
+ * run. Without detaching, duplicate delivery is frequent. The TX path detaches
+ * for the same reason (daemon_tx.cpp).
  */
 static void radio_cad_detach_rx_before_probe(RadioController *ctrl)
 {
@@ -211,10 +210,9 @@ void radio_cad_restore_rx_after_probe(RadioController *ctrl)
 }
 
 /*
- * The modem and the receiver are checked BEFORE any other radio call, in every
- * probe (only the pending-RX branch of the two active probes comes first: it
- * reads the non-destructive rssiProbe() and reports BUSY); either condition
- * makes a reading meaningless:
+ * In the two active probes, pending RX reports BUSY using non-destructive
+ * rssiProbe(). Otherwise, check re-arm state and modem before ordinary
+ * getRSSI() or CAD; either condition makes a reading meaningless:
  *
  *   - Not in LoRa mode. Every probe here reads a LoRa RSSI register or runs a
  *     LoRa CAD; in FSK the answer describes a different modem.
@@ -224,12 +222,12 @@ void radio_cad_restore_rx_after_probe(RadioController *ctrl)
  *     is retried before FAILED; config_status.cpp folds rx_rearm_pending into
  *     RXREADY), and a false FREE is a transmission on top of someone else.
  *
- * No getRSSI() snapshot comes first: in FSK RadioLib's ordinary getRSSI()
- * calls startReceive(), which rewrites the DIO mapping and clears ALL IRQ
- * flags, so it can discard a received packet. Outside LoRa the snapshot uses
- * rssiProbe() (non-destructive, no receive), so GET CHANNEL still reports an
- * FSK RSSI, and the probe returns UNAVAILABLE ("state untouched, no verdict":
- * the CAD monitor skips the sample and the TX gate ends the attempt).
+ * In FSK RadioLib's ordinary getRSSI() calls startReceive(), which rewrites the
+ * DIO mapping and clears ALL IRQ flags, so it can discard a received packet.
+ * In FSK, the active probes use rssiProbe() and return UNAVAILABLE ("state
+ * untouched, no verdict": the CAD monitor skips the sample and the TX gate
+ * ends the attempt), so GET CHANNEL still reports an FSK RSSI; the passive
+ * probe returns UNAVAILABLE at its gate.
  */
 static bool radio_cad_probe_preconditions_ok(const RadioController *ctrl)
 {
