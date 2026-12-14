@@ -9,8 +9,8 @@
 #include "radio_rf_defaults.h"
 
 /* --- Boot-RF-Defaults ------------------------------------------------------ */
-// Per-band boot defaults, applied inside RadioDriver::begin() in a fixed
-// setter order. LDRO: 433 = autoLDRO()+forceLDRO(1), 868 = only autoLDRO()
+// Per-band boot defaults, applied inside RadioDriver::begin() (each driver's
+// own setter order). LDRO: 433 = forced to 1, 868 = automatic from SF/BW
 // (field ldro: >= 0 forced, < 0 auto).
 
 // LoRa-APRS:
@@ -22,7 +22,7 @@ static const RadioRfDefaults rf_defaults_433 = {
     8,          /* preamble_len */
     5,          /* coding_rate */
     true,       /* crc_on */
-    1,          /* ldro: autoLDRO() + forceLDRO(1) */
+    1,          /* ldro: forced to 1 */
     10          /* power_dbm */
 };
 
@@ -34,7 +34,7 @@ static const RadioRfDefaults rf_defaults_868 = {
     16,         /* preamble_len */
     5,          /* coding_rate */
     true,       /* crc_on */
-    -1,         /* ldro: autoLDRO() only */
+    -1,         /* ldro: auto from SF/BW */
     10          /* power_dbm */
 };
 
@@ -48,7 +48,7 @@ static const RadioRfDefaults rf_defaults_915 = {
     16,         /* preamble_len */
     5,          /* coding_rate */
     true,       /* crc_on */
-    -1,         /* ldro: autoLDRO() only */
+    -1,         /* ldro: auto from SF/BW */
     10          /* power_dbm */
 };
 
@@ -99,8 +99,8 @@ static const DaemonBandDescriptor band_868 = {
 };
 
 /* 915: a band of its own (never a wider 868: the sockets, lock and logs name
- * the band). Only the USB SX1262 sticks serve it, so there is no pre-profile
- * LED; 902.0-928.0 MHz is the US ISM band (AU 915-928 inside it). */
+ * the band). Only the USB SX1262 sticks serve it, so there is no legacy LED
+ * pin; 902.0-928.0 MHz is the US ISM band (AU 915-928 inside it). */
 static const DaemonBandDescriptor band_915 = {
     RADIO_BAND_915,
     915,
