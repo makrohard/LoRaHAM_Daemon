@@ -15,8 +15,8 @@ void daemon_lifecycle_enter_background(const char *log_path);
 /* --- event-wait error classification --- */
 /*
  * EINTR without a pending stop request is benign (debugger attach, SIGCHLD
- * from a wrapper) and must not hit the perror path — one classification
- * point, so the main loop never logs per signal.
+ * from a wrapper): one classification point keeps it off the perror path
+ * (--debug logs one line for it).
  */
 typedef enum {
     DAEMON_WAIT_ERROR_SILENT = 0,   /* benign EINTR: continue, debug only */

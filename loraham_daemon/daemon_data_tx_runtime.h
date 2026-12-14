@@ -84,7 +84,8 @@ RadioCadProbeStatus data_tx_probe_channel_state(DataTxDaemonContext *tx);
 
 /* Raw-DATA read budget: with the async queue active, one 2048-byte read
  * would chunk into up to 9 jobs but the queue holds 8, so each read is
- * bounded by the free capacity and no consumed byte is dropped. */
+ * bounded by the free capacity and no consumed byte is dropped for lack of
+ * queue room. */
 size_t data_tx_queue_capacity_bytes(void *ctx);
 size_t data_tx_chunk_limit_bytes(void *ctx);
 
