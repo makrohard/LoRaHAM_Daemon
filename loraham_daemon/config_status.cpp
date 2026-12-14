@@ -483,11 +483,10 @@ void config_status_format(char *buf,
               * READY. */
              (radio_controller_ready(ctrl) &&
               !(ctrl && ctrl->rx_rearm_pending.load())) ? 1 : 0,
-             /* HIGHPOWER / CHIPFAMILY (appended): the raw boot
-              * permission and the running chip family. HIGHPOWER=1 on an
-              * SX1262 is truthful and means nothing -- the family field is
-              * what a reader combines it with. Neither reports the selected
-              * power; that is POWER= at the end of the line. */
+             /* HIGHPOWER / CHIPFAMILY (appended): HIGHPOWER reports boot
+              * permission, CHIPFAMILY the running chip family. CHIPFAMILY,
+              * the preset ceiling and HIGHPOWER decide the permitted range.
+              * POWER reports the applied setting. */
              (ctrl && ctrl->high_power_enabled) ? 1 : 0,
              daemon_chip_family_name(ctrl ? ctrl->chip_family
                                           : DAEMON_CHIP_FAMILY_SX127X),
@@ -542,9 +541,9 @@ float config_status_live_rssi_dbm(RadioController *ctrl)
 }
 
 /* The CHANNEL line for an already-decided pending state. `pending` is a SNAPSHOT taken by the
- * caller, exactly once per request: `received` can be cleared by the RX drain at any moment, and
- * a second load here could contradict the decision the caller already acted on: GET CHANNEL,
- * committed to its non-scanning branch, would answer NOTSCANNED, which it never sends. */
+ * caller, exactly once per request: a concurrent TX can clear `received`, and a second load here
+ * could contradict the decision the caller already acted on: GET CHANNEL, committed to its
+ * non-scanning branch, would answer NOTSCANNED, which it never sends. */
 static void config_status_format_channel_snapshot(char *buf,
                                                                 size_t buf_size,
                                                                 RadioController *ctrl,
@@ -585,10 +584,10 @@ void config_status_format_channel_passive(char *buf,
                                                         size_t buf_size,
                                                         RadioController *ctrl)
 {
-    /* Snapshot `received` FIRST, into a local, before the RSSI read: the RX drain can clear it
-     * at any moment (a later load would report NOTSCANNED for a packet that was pending when the
-     * request arrived), and C++ leaves argument evaluation order unspecified, so the load is not
-     * an argument beside the RSSI read.
+    /* Snapshot `received` FIRST, into a local, before the RSSI read: a concurrent TX can clear it
+     * (a later load would report NOTSCANNED for a packet that was pending when the request
+     * arrived), and C++ leaves argument evaluation order unspecified, so the load is not an
+     * argument beside the RSSI read.
      *
      * The RSSI fields carry the live reading. radio_controller_packet_rssi() is not used: it takes
      * radio_mutex with a BLOCKING lock_guard, and the TX worker holds that mutex across transmit()
@@ -613,9 +612,9 @@ void config_status_format_channel(char *buf,
     // Checked BEFORE the reads below, so a pending reply does not read the live-RSSI register
     // twice for one response.
     //
-    // The snapshot is passed DOWN rather than re-read: a second load could see the packet already
-    // drained and answer NOTSCANNED, which GET CHANNEL never sends; its pending branch always
-    // answers PENDING.
+    // The snapshot is passed DOWN rather than re-read: a second load could see the flag already
+    // cleared by a concurrent TX and answer NOTSCANNED, which GET CHANNEL never sends; its pending
+    // branch always answers PENDING.
     if (ctrl && ctrl->received.load()) {
         /* GET CHANNEL's pending branch reports the live reading in all three RSSI fields (no packet
          * RSSI: see config_status_format_channel_passive above). */

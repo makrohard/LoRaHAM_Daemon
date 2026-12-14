@@ -86,8 +86,7 @@ void daemon_rx_rearm_retry(RadioController *ctrl)
 
     /* Never re-arm over an undrained packet: startReceive() would reset the
      * FIFO. The drain path re-arms anyway and clears the latch via
-     * note_result. (Every failure path clears received first; this is a
-     * guard.) */
+     * note_result. */
     if (ctrl->received.load())
         return;
 

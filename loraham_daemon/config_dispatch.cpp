@@ -158,9 +158,9 @@ void config_dispatch_apply_line(const char *line, void *user)
         return;
     }
 
-    /* QUIT / EXIT: the reply is written first, then the same stop flag
-     * SIGTERM sets: the same exit (0), cleanup and bound, also during a
-     * USB retry. Anyone who can open the CONF socket may send it (0660). */
+    /* QUIT / EXIT: attempt to send the reply before requesting the same
+     * shutdown as SIGTERM: the same exit (0), cleanup and bound, also during
+     * a USB retry. Anyone who can open the CONF socket may send it (0660). */
     switch (config_status_is_quit(upper_line)) {
     case 1:
         printf("[%s] %s: stopping (as SIGTERM)\n", ctx->tag, upper_line);
