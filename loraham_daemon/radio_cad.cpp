@@ -224,10 +224,10 @@ void radio_cad_restore_rx_after_probe(RadioController *ctrl)
  *
  * In FSK RadioLib's ordinary getRSSI() calls startReceive(), which rewrites the
  * DIO mapping and clears ALL IRQ flags, so it can discard a received packet.
- * In FSK, the active probes use rssiProbe() and return UNAVAILABLE ("state
- * untouched, no verdict": the CAD monitor skips the sample and the TX gate
- * ends the attempt), so GET CHANNEL still reports an FSK RSSI; the passive
- * probe returns UNAVAILABLE at its gate.
+ * At the modem check in FSK, the active probes use rssiProbe() and return
+ * UNAVAILABLE ("state untouched, no verdict": the CAD monitor skips the sample
+ * and the TX gate ends the attempt), so GET CHANNEL still reports an FSK RSSI;
+ * the passive probe returns UNAVAILABLE at its gate.
  */
 static bool radio_cad_probe_preconditions_ok(const RadioController *ctrl)
 {
