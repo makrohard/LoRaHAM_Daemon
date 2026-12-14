@@ -40,7 +40,7 @@ Target platform: Raspberry Pi 3/4/5 and Zero 2 W running a Raspbian image, or an
     git clone https://github.com/makrohard/LoRaHAM_Daemon ~/LoRaHAM
 
     git clone https://github.com/jgromes/RadioLib ~/RadioLib
-    git -C ~/RadioLib checkout 8b0625a2c1cf4125236c00022fb07397a32077d2
+    git -C ~/RadioLib checkout b79d3434edb52dfeb744b6def3d45bacc818a14a
 
     cmake -S ~/RadioLib -B ~/RadioLib/build -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
     cmake --build ~/RadioLib/build
