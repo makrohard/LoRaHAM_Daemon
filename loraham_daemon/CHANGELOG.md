@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.7
+
+- **Build change:** RadioLib 8.0.0-105-gb79d3434 (`b79d3434edb5`); source builders must use this checkout
+  (`docs/hardware.md`). The daemon's existing radio settings are unchanged.
+
 ## 1.7.6
 
 - The German README (`README.de.md`) is removed; the English `README.md` stays.
