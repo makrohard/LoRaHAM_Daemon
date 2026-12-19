@@ -43,6 +43,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*   # the runner image's source, unused here: its outage failed the update
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             build-essential \
@@ -142,6 +143,7 @@ jobs:
 
       - name: Install build dependencies (no liblgpio-dev)
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*   # the runner image's source, unused here: its outage failed the update
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             build-essential \
