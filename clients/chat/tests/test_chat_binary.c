@@ -28,12 +28,14 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/sockios.h>
 #include <poll.h>
 #include <pty.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -208,10 +210,15 @@ static void drain_ms(int master, int ms)
     read_until(master, "\001never\001", sink, sizeof(sink), ms);
 }
 
-/* One received frame, as the daemon hands it to a data client. */
+/* One received frame, as the daemon hands it to a data client. The data
+ * socket is a byte stream and chat takes one read as one frame, so the frame
+ * before must have been read: else a busy machine merges the two. */
 static void send_frame(int dfd, const char *sender)
 {
     char f[160];
+    int unread = 0;
+    for (int t = 0; t < 5000 && ioctl(dfd, SIOCOUTQ, &unread) == 0 && unread > 0; t++)
+        usleep(1000);
     int n = snprintf(f, sizeof(f), "\x3c\xff\x01%s>APRS,WIDE1-1::ALL      :msg from %s", sender, sender);
     if (write(dfd, f, (size_t)n) != n) { }
 }
@@ -413,12 +420,14 @@ static void scenario_one_drawing_thread(void)
     if (write(master, "\013", 1) != 1) { }
     expect("ui: Ctrl-K opens the menu again", read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000));
     if (write(master, "1", 1) != 1) { }
-    drain_ms(master, 200);
+    expect("ui: the call field is open (the cursor is shown)",
+           read_until(master, "\033[?25h", buf, sizeof(buf), 3000));
     for (int i = 0; i < 70; i++) {
         snprintf(name, sizeof(name), "TE%02d", i);
         send_frame(dfd, name);
         drain_ms(master, 20);
     }
+    drain_ms(master, 200);
     if (write(master, "DL1TST\r\033", 8) != 8) { }
     expect("ui: the overflow: the dropped count is shown", wait_file(hist, "|System|(6 lines dropped)", 3000));
     int kept = 1;
@@ -432,20 +441,24 @@ static void scenario_one_drawing_thread(void)
     close(dfd);
     expect("ui: the daemon gone is shown", read_until(master, "daemon gone", buf, sizeof(buf), 3000));
     drain_ms(master, 200);
-    if (write(master, "gone-line\r", 10) != 10) { }
     FILE *sf = fopen(sets, "a");                  /* a marker: only the SETs after it count */
     if (sf) {
         fputs("MARK\n", sf);
         fclose(sf);
     }
+    if (write(master, "gone-line\r", 10) != 10) { }
     expect("ui: a line typed then shows \"not sent: daemon gone\" within 1 s",
            read_until(master, "not sent: daemon gone", buf, sizeof(buf), 1000));
+    /* The responder logs a SET after chat has sent it: wait for the line. */
     char lastset[512] = "", line[512];
-    sf = fopen(sets, "r");
-    while (sf && fgets(line, sizeof(line), sf))
-        snprintf(lastset, sizeof(lastset), "%s", line);
-    if (sf)
-        fclose(sf);
+    for (int k = 0; k < 60 && strncmp(lastset, "SET FREQ=433.900 ", 17) != 0; k++) {
+        usleep(50000);
+        sf = fopen(sets, "r");
+        while (sf && fgets(line, sizeof(line), sf))
+            snprintf(lastset, sizeof(lastset), "%s", line);
+        if (sf)
+            fclose(sf);
+    }
     snprintf(t, sizeof(t), "ui: ... and chat retuned to RX after it (last SET: %.60s)", lastset);
     expect(t, strncmp(lastset, "SET FREQ=433.900 ", 17) == 0);
     drain_ms(master, 1500);
