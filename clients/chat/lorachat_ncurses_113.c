@@ -160,6 +160,12 @@ typedef struct {
 
 char TX_FREQ[10] = "433.775";
 char RX_FREQ[10] = "433.900";
+/* The other radio values of every SET; lorachat.conf may hold any of them. */
+static struct { const char *key; char val[12]; } radio_set[] = {
+    {"SF", "12"}, {"BW", "125"}, {"CR", "5"}, {"CRC", "1"},
+    {"PREAMBLE", "8"}, {"SYNC", "0x12"}, {"LDRO", "AUTO"},
+};
+#define RADIO_SET_N (sizeof(radio_set) / sizeof(radio_set[0]))
 
 // --- Prototypen ---
 void update_footer();
@@ -308,6 +314,9 @@ void load_config() {
         else if (strcmp(line, "DEST") == 0) snprintf(destination_callsign, 10, "%-9s", val);
         else if (strcmp(line, "TX") == 0) strncpy(TX_FREQ, val, 9);
         else if (strcmp(line, "RX") == 0) strncpy(RX_FREQ, val, 9);
+        else for (size_t i = 0; i < RADIO_SET_N; i++)
+            if (*val && strcmp(line, radio_set[i].key) == 0)
+                snprintf(radio_set[i].val, sizeof(radio_set[i].val), "%s", val);
     }
     fclose(f);
 }
@@ -326,6 +335,8 @@ void save_config() {
     fprintf(f, "DEST=%s\n", temp_dest);
     fprintf(f, "TX=%s\n", TX_FREQ);
     fprintf(f, "RX=%s\n", RX_FREQ);
+    for (size_t i = 0; i < RADIO_SET_N; i++)
+        fprintf(f, "%s=%s\n", radio_set[i].key, radio_set[i].val);
     fclose(f);
 }
 
@@ -333,10 +344,11 @@ void send_lora_config(const char* freq) {
     char config_cmd[256];
     int cfg_fd = lorachat_connect_path(conf_path());
     if (cfg_fd < 0) return;
-    snprintf(config_cmd, sizeof(config_cmd),
-             "SET FREQ=%s SF=12 BW=125 CR=5 CRC=1 PREAMBLE=8 SYNC=0x12 LDRO=AUTO",
-             freq);
-    send(cfg_fd, config_cmd, strlen(config_cmd), MSG_NOSIGNAL);
+    int n = snprintf(config_cmd, sizeof(config_cmd), "SET FREQ=%s", freq);
+    for (size_t i = 0; i < RADIO_SET_N; i++)
+        n += snprintf(config_cmd + n, sizeof(config_cmd) - n, " %s=%s",
+                      radio_set[i].key, radio_set[i].val);
+    send(cfg_fd, config_cmd, n, MSG_NOSIGNAL);
     close(cfg_fd);
 }
 

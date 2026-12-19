@@ -5,6 +5,8 @@ no headless mode.
 
 Settings live in `lorachat.conf` in the working directory — callsign, TX/RX frequency, APRS
 destination and path. The in-app `Ctrl-K` menu edits them and writes back to that file.
+The file may also hold the other radio values chat sends to the daemon, `SF`, `BW`, `CR`, `CRC`, `PREAMBLE`, `SYNC` and
+`LDRO` (default: SF12, BW125, CR5, CRC 1, preamble 8, sync 0x12, LDRO AUTO); `Ctrl-K` leaves them as they are.
 
     sudo apt install libncurses5-dev libncursesw5-dev -y
     gcc clients/chat/lorachat_ncurses_113.c -o loraham_chat -lncurses -lpthread

@@ -19,7 +19,9 @@
  * its choice, while a field is typed with 300 ms pauses, and while a split
  * frequency send waits for its transmission; the history file then holds
  * all 45 senders and the two sent lines (47 entries), and the slow field
- * kept every character. 70 frames while a field is typed (nothing drains)
+ * kept every character. Its lorachat.conf holds the seven other radio values:
+ * they are in chat's SET and stay in the file after the menu wrote it.
+ * 70 frames while a field is typed (nothing drains)
  * overflow the 64-line queue: the oldest 6 go, counted. After the data
  * socket closes, a typed line shows "not sent: daemon gone" within 1 s
  * (TX != RX: no wait) and chat retunes to RX; a CONF peer that closes at
@@ -313,6 +315,10 @@ static int wait_file(const char *path, const char *part, int ms)
     return file_has(path, part);
 }
 
+/* The seven radio values in lorachat.conf, none of them chat's default, and the SET chat makes of them. */
+#define RADIO_LINES "SF=9\nBW=62.5\nCR=7\nCRC=0\nPREAMBLE=16\nSYNC=0x2B\nLDRO=0\n"
+#define RADIO_SET "SF=9 BW=62.5 CR=7 CRC=0 PREAMBLE=16 SYNC=0x2B LDRO=0"
+
 static void scenario_one_drawing_thread(void)
 {
     char dir[160], dpath[200], cpath[200], conf[200], hist[200], sets[200], name[16], buf[8192], t[200], cmd2[300];
@@ -325,7 +331,7 @@ static void scenario_one_drawing_thread(void)
     snprintf(sets, sizeof(sets), "%s/sets.log", dir);
     FILE *cf = fopen(conf, "w");
     if (cf) {
-        fputs("TX=433.900\nRX=433.900\n", cf);
+        fputs("TX=433.900\nRX=433.900\n" RADIO_LINES, cf);
         fclose(cf);
     }
     int dl = listen_at(dpath), cl = listen_at(cpath);
@@ -393,6 +399,9 @@ static void scenario_one_drawing_thread(void)
            read_until(master, "TX: 433.775", buf, sizeof(buf), 3000));
     expect("ui: the slow field kept every character (lorachat.conf TX=433.775)",
            wait_file(conf, "TX=433.775\n", 2000));
+
+    expect("ui: the radio values of lorachat.conf are in the SET", wait_file(sets, "SET FREQ=433.900 " RADIO_SET "\n", 2000));
+    expect("ui: and still in the file after the menu wrote it", wait_file(conf, RADIO_LINES, 2000));
 
     /* 15 frames while a split frequency send waits for its transmission. */
     const char *lb = "split-line-BBBB";
@@ -551,7 +560,7 @@ int main(int argc, char **argv)
     snprintf(conf, sizeof(conf), "%s/lorachat.conf", g_dir);
     FILE *cf = fopen(conf, "w");
     if (cf) {
-        fputs("TX=433.900\nRX=433.900\n", cf);
+        fputs("TX=433.900\nRX=433.900\nSF=\nLDRO=\n", cf);      /* a blank value is chat's default */
         fclose(cf);
     }
     int master = -1;
@@ -571,8 +580,9 @@ int main(int argc, char **argv)
     int c1 = accept_within(cl, 5000);           /* lorachat_check_conf() */
     int c2 = accept_within(cl, 5000);           /* the receive thread's first CONF request */
     expect("the binary opens the given CONF socket (start check + its first request)", c1 >= 0 && c2 >= 0);
-    expect("its first CONF request arrives there: SET FREQ=433.900 ...",
-           c2 >= 0 && read_until(c2, "SET FREQ=433.900", buf, sizeof(buf), 3000));
+    expect("its first CONF request arrives there, with the default radio values: SET FREQ=433.900 SF=12 ...",
+           c2 >= 0 && read_until(c2, "SET FREQ=433.900 SF=12 BW=125 CR=5 CRC=1 PREAMBLE=8 SYNC=0x12 LDRO=AUTO",
+                                 buf, sizeof(buf), 3000));
     /* 1.4.2: chat leaves the power alone (what LHPC applied stays). */
     read_until(c2, "\001never\001", buf + strlen(buf), sizeof(buf) - strlen(buf), 300);
     expect("... and it sets no POWER", c2 >= 0 && strstr(buf, "SET FREQ=433.900") && !strstr(buf, "POWER="));
