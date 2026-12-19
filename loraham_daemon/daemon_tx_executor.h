@@ -46,11 +46,4 @@ DaemonTxJobResult daemon_tx_execute_job_with_sender_and_cad(const DaemonTxJob *j
                                                                           DaemonTxSleepFn sleep_fn,
                                                                           void *sleep_ctx);
 
-static inline DaemonTxJobResult daemon_tx_execute_job(const DaemonTxJob *job)
-{
-    return daemon_tx_execute_job_with_sender(job,
-                                            daemon_tx_executor_default_send,
-                                            NULL);
-}
-
 #endif

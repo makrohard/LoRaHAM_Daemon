@@ -13,15 +13,6 @@ void config_stream_init(ConfigStreamBuffer *stream)
     stream->line[0] = '\0';
 }
 
-void config_stream_init_all(ConfigStreamBuffer *streams, int count)
-{
-    if (!streams || count <= 0)
-        return;
-
-    for (int i = 0; i < count; i++)
-        config_stream_init(&streams[i]);
-}
-
 static int config_stream_emit(ConfigStreamBuffer *stream,
                               ConfigStreamLineFn on_line,
                               void *user)

@@ -60,22 +60,6 @@ void client_slot_set_fd(ClientSlot *slot, int fd)
     config_stream_init(&slot->stream);
 }
 
-void client_slot_reset_output(ClientSlot *slot)
-{
-    if (!slot)
-        return;
-
-    client_output_queue_reset(&slot->output);
-}
-
-void client_slot_reset_stream(ClientSlot *slot)
-{
-    if (!slot)
-        return;
-
-    config_stream_init(&slot->stream);
-}
-
 void client_slot_close(ClientSlot *slot)
 {
     if (!slot)

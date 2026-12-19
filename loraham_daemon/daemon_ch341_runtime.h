@@ -42,7 +42,6 @@ bool daemon_ch341_select_at_start(const char *usb_serial, const char *usb_port, 
 
 /* The selected, checked stick for the HAL lora_init() creates (once). */
 loraham_ch341 *daemon_ch341_take_selected(void);
-bool daemon_ch341_monitor_active(void);
 
 /* At shutdown, after the radio (its HAL) is released: disarm and close the
  * monitor. Nothing to do without the library. */

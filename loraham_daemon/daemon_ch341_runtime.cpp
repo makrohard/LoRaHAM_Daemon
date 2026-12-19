@@ -254,11 +254,6 @@ void daemon_ch341_monitor_start(void)
     printf("[CH341] unplug-wait active: a lost stick is waited for (libusb hotplug)\n");
 }
 
-bool daemon_ch341_monitor_active(void)
-{
-    return g_mon != nullptr;
-}
-
 void daemon_ch341_arm_hal(DaemonHalControl *ctl)
 {
     if (g_mon && ctl)

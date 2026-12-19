@@ -26,12 +26,6 @@ typedef enum {
     CONFIG_APPLY_HW_ERROR            /* setter/mode failure; radio suspect */
 } ConfigApplyStatus;
 
-/* True for every status that leaves the radio untouched (no RX re-arm). */
-static inline bool config_apply_status_untouched(ConfigApplyStatus st)
-{
-    return st != CONFIG_APPLY_APPLIED && st != CONFIG_APPLY_HW_ERROR;
-}
-
 /* --- CONFIG apply callback --- */
 
 using ConfigApplyFn = ConfigApplyStatus (*)(RadioDriver &radio,

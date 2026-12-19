@@ -72,11 +72,6 @@ size_t daemon_tx_async_worker_dropped(DaemonTxAsyncWorker *async);
 
 int daemon_tx_async_worker_running(DaemonTxAsyncWorker *async);
 
-static inline const DaemonTxJobResult *daemon_tx_async_worker_last_result_unsafe(DaemonTxAsyncWorker *async)
-{
-    return async ? daemon_tx_worker_last_result(&async->worker) : NULL;
-}
-
 int daemon_tx_async_worker_last_result_copy(DaemonTxAsyncWorker *async,
                                                              DaemonTxJobResult *out);
 

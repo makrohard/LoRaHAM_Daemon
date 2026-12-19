@@ -78,8 +78,6 @@ struct DataTxCadPolicy {
 DataTxCadPolicy data_tx_snapshot_cad_policy(
     const RadioController *ctrl);
 
-int data_tx_probe_channel_busy(DataTxDaemonContext *tx);
-
 RadioCadProbeStatus data_tx_probe_channel_state(DataTxDaemonContext *tx);
 
 /* Raw-DATA read budget: with the async queue active, reads are bounded by
@@ -109,8 +107,6 @@ int data_tx_wait_channel_free(DataTxDaemonContext *tx);
 int data_tx_wait_tx_ready_with_limits(RadioController *ctrl,
                                              uint32_t max_ticks,
                                              useconds_t sleep_usec);
-
-int data_tx_wait_tx_ready(RadioController *ctrl);
 
 int daemon_data_tx_result_enabled(void *ctx);
 

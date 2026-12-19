@@ -210,14 +210,6 @@ int data_tx_wait_tx_ready_with_limits(RadioController *ctrl,
     return 0;
 }
 
-int data_tx_wait_tx_ready(RadioController *ctrl)
-{
-    return data_tx_wait_tx_ready_with_limits(
-        ctrl,
-        daemon_tx_policy_busy_timeout_ticks(),
-        (useconds_t)daemon_tx_policy_poll_interval_usec());
-}
-
 int daemon_data_tx_result_enabled(void *ctx)
 {
     DataTxDaemonContext *tx =

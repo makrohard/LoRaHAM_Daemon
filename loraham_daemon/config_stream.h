@@ -16,7 +16,6 @@ typedef struct {
 typedef void (*ConfigStreamLineFn)(const char *line, void *user);
 
 void config_stream_init(ConfigStreamBuffer *stream);
-void config_stream_init_all(ConfigStreamBuffer *streams, int count);
 int config_stream_feed(ConfigStreamBuffer *stream,
                        const uint8_t *buf,
                        size_t len,

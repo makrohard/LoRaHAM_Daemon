@@ -65,32 +65,6 @@ bool config_value_parse_int_exact(const std::string &value, int *out)
     return true;
 }
 
-bool config_value_parse_uint32_exact(const std::string &value, uint32_t *out)
-{
-    if (!out)
-        return false;
-
-    std::string trimmed = config_value_trim_ascii(value);
-    if (trimmed.empty() || trimmed[0] == '-' || trimmed[0] == '+')
-        return false;
-
-    errno = 0;
-    char *end = NULL;
-    unsigned long parsed = strtoul(trimmed.c_str(), &end, 10);
-
-    if (end == trimmed.c_str() || errno == ERANGE)
-        return false;
-
-    if (!config_value_only_trailing_space(end))
-        return false;
-
-    if (parsed > UINT32_MAX)
-        return false;
-
-    *out = (uint32_t)parsed;
-    return true;
-}
-
 bool config_value_parse_float_exact(const std::string &value, float *out)
 {
     if (!out)

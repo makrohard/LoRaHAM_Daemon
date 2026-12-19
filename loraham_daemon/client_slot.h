@@ -22,8 +22,6 @@ int client_slot_has_client(const ClientSlot *slot);
 int client_slot_fd(const ClientSlot *slot);
 uint32_t client_slot_generation(const ClientSlot *slot);
 void client_slot_set_fd(ClientSlot *slot, int fd);
-void client_slot_reset_output(ClientSlot *slot);
-void client_slot_reset_stream(ClientSlot *slot);
 void client_slot_close(ClientSlot *slot);
 void client_slot_close_all(ClientSlot *slots, int count);
 int client_slot_set_nonblocking(int fd);
