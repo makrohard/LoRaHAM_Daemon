@@ -31,7 +31,7 @@ installed).
 
 ## Start a daemon first
 
-Chat needs a 433 daemon; it uses that band's DATA and CONF sockets.
+By default, chat uses the 433 daemon's DATA and CONF sockets.
 
 ```bash
 mkdir -p ~/loraham-run && chmod 700 ~/loraham-run

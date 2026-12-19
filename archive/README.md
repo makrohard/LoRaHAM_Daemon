@@ -161,7 +161,7 @@ file's header comment.
 ## Clients
 
 A daemon on its own does nothing visible. The chat TUI is in [`../clients/`](../clients/); for these
-daemons it needs the two socket options named above. [`../clients/README.md`](../clients/README.md)
+daemons it needs the two socket options named above. [`../clients/chat/README.md`](../clients/chat/README.md)
 has the compile line and the options. Chat additionally needs:
 
     sudo apt install libncurses5-dev libncursesw5-dev -y
