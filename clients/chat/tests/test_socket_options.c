@@ -2,8 +2,7 @@
  * Chat's --data-socket / --conf-socket (clients/chat/README.md). The chat
  * source is compiled in with LORACHAT_NO_MAIN, so every check runs without a
  * terminal:
- *   - no options: each open evaluates loraham_sockpath() as before, with and
- *     without a socket under a temporary /run-style directory;
+ *   - no options: both paths are a systemd daemon's, in /run/loraham;
  *   - each option alone and both, verbatim; -h; an empty path, a 108-byte
  *     path and an unknown argument are refused;
  *   - against two listening sockets named like a daemon started with --id t1:
@@ -149,17 +148,10 @@ int main(void)
     if (!mkdtemp(tmpl))
         return 1;
 
-    /* Defaults: the same function, the same choice as before. */
+    /* Defaults: a systemd daemon's sockets, no other folder. */
     reset_opts();
-    snprintf(path, sizeof(path), "%s/run-lora433.sock", tmpl);
-    expect("no socket under the /run-style dir: the /tmp fallback",
-           strcmp(loraham_sockpath(path, "/tmp/lora433.sock"), "/tmp/lora433.sock") == 0);
-    int l0 = listen_at(path);
-    expect("a socket under the /run-style dir: that path",
-           l0 >= 0 && strcmp(loraham_sockpath(path, "/tmp/lora433.sock"), path) == 0);
-    close(l0);
-    expect("no options: data_path() is the macro's choice", strcmp(data_path(), SOCKET_PATH) == 0);
-    expect("no options: conf_path() is the macro's choice", strcmp(conf_path(), CONFIG_SOCKET_PATH) == 0);
+    expect("no options: the data socket in /run/loraham", strcmp(data_path(), "/run/loraham/lora433.sock") == 0);
+    expect("no options: the CONF socket in /run/loraham", strcmp(conf_path(), "/run/loraham/loraconf433.sock") == 0);
 
     /* Options. */
     char *a1[] = { "chat", "--data-socket", "/x/lora-t1.sock", NULL };

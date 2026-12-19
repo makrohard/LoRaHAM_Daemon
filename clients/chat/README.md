@@ -11,12 +11,11 @@ destination and path. The in-app `Ctrl-K` menu edits them and writes back to tha
 
     ./loraham_chat
 
-It finds the sockets under `/run/loraham` first and falls back to `/tmp`, so it works both under
-the systemd deployment and beside a daemon started with `LORAHAM_SOCKET_DIR=/tmp`.
-A socket under `/tmp` must belong to your own user; chat refuses one of another user.
+It opens the sockets in `/run/loraham`, where the systemd deployment puts them.
 
-For a daemon started with `--id`, give its sockets (chat uses the raw data socket and the CONF
-socket, not the framed one); a path given here is used as is:
+For a daemon started by hand or with `--id`, give its sockets (chat uses the raw data socket and the
+CONF socket, not the framed one); a path given here is used as is. A socket under `/tmp` must belong
+to your own user; chat refuses one of another user.
 
     ./loraham_chat --data-socket /run/loraham/lora-ms1.sock --conf-socket /run/loraham/loraconf-ms1.sock
 
@@ -36,9 +35,15 @@ installed).
 Chat needs a 433 daemon; it uses that band's DATA and CONF sockets.
 
 ```bash
-mkdir -p ~/loraham-run && chmod 755 ~/loraham-run
-LORAHAM_SOCKET_DIR=/tmp LORAHAM_RUNTIME_DIR=~/loraham-run \
+mkdir -p ~/loraham-run && chmod 700 ~/loraham-run
+LORAHAM_SOCKET_DIR=~/loraham-run LORAHAM_RUNTIME_DIR=~/loraham-run \
   ./loraham_daemon --radio 433 --hw loraham
+```
+
+Then, in another terminal:
+
+```bash
+./loraham_chat --data-socket ~/loraham-run/lora433.sock --conf-socket ~/loraham-run/loraconf433.sock
 ```
 
 `--hw` names your board and `LORAHAM_RUNTIME_DIR` is the lock directory, which must not be

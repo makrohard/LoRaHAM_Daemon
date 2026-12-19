@@ -25,7 +25,7 @@ RSSI streaming) and the LDRO-per-bandwidth table, which this page only samples.
       /tmp/loraconf433.sock   CONF 433
       /tmp/loraconf868.sock   CONF 868
 
-  The bundled clients find them there through their own `/tmp` fallback.
+  Name them to the chat client: `--data-socket /tmp/lora433.sock --conf-socket /tmp/loraconf433.sock`.
 - **One option:** `-d` runs in the background. Without it you see all traffic on the terminal.
 - **No systemd units.** These predate `/run/loraham` and the template units, so they are started
   by hand or from whatever supervisor you prefer.

@@ -20,18 +20,9 @@ The daemon must be running. Everything below assumes 433; swap `433` for `868` f
 
 ## Find the sockets
 
-Under systemd they are in `/run/loraham`; started by hand with `LORAHAM_SOCKET_DIR=/tmp` they are in
-`/tmp`. Every bundled client tries `/run/loraham` first and falls back, which is two lines in any
-language:
-
-```python
-import os, stat
-path = "/run/loraham/lora433f.sock"
-if not (os.path.exists(path) and stat.S_ISSOCK(os.stat(path).st_mode)):
-    path = "/tmp/lora433f.sock"
-```
-
-A path that exists but is not a socket must not win — that is the test the bundled clients make.
+Under systemd they are in `/run/loraham`, the folder the examples below name. For a daemon started by
+hand, put the folder you gave it in `LORAHAM_SOCKET_DIR` there instead. Use a private one, not `/tmp`:
+any local user can create a socket there before the daemon does.
 
 Three sockets per band: `lora433.sock` is a raw byte stream, `lora433f.sock` is the same traffic in
 frames with RSSI and SNR, `loraconf433.sock` takes text commands.
@@ -98,11 +89,9 @@ An `RX_PACKET` payload starts with RSSI and SNR in hundredths, then the radio by
 
 ```python
 #!/usr/bin/env python3
-import socket, struct, os, stat
+import socket, struct
 
 path = "/run/loraham/lora433f.sock"
-if not (os.path.exists(path) and stat.S_ISSOCK(os.stat(path).st_mode)):
-    path = "/tmp/lora433f.sock"
 
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.connect(path)
@@ -176,7 +165,6 @@ The same thing without a struct library, and it is still short:
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <sys/stat.h>
 
 static int read_exactly(int fd, void *buf, size_t n) {
     size_t got = 0;
@@ -189,9 +177,7 @@ static int read_exactly(int fd, void *buf, size_t n) {
 }
 
 int main(void) {
-    struct stat st;
-    const char *path = (stat("/run/loraham/lora433f.sock", &st) == 0 && S_ISSOCK(st.st_mode))
-                     ? "/run/loraham/lora433f.sock" : "/tmp/lora433f.sock";
+    const char *path = "/run/loraham/lora433f.sock";
 
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     struct sockaddr_un a = { .sun_family = AF_UNIX };
@@ -222,10 +208,8 @@ so a web front end needs a small local process like this one to bridge for it.
 ```js
 // node rx.mjs
 import net from "node:net";
-import fs from "node:fs";
 
-const run = "/run/loraham/lora433f.sock";
-const path = fs.statSync(run, { throwIfNoEntry: false })?.isSocket() ? run : "/tmp/lora433f.sock";
+const path = "/run/loraham/lora433f.sock";
 
 const STATUS = ["OK", "BUSY", "CHANNEL_BUSY", "RADIO_NOT_READY",
                 "RADIO_ERROR", "INVALID_PACKET", "INVALID_BAND"];

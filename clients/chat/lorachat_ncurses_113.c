@@ -38,23 +38,13 @@
 #include <time.h>
 
 
-/* --- Daemon socket path ------------------------------------------------------
- * systemd deployments serve the sockets under /run/loraham, direct user
- * starts under /tmp (LORAHAM_SOCKET_DIR). One build works with both: take the
- * path where the daemon socket exists, else the /tmp fallback. */
-#include <sys/stat.h>
-static const char *loraham_sockpath(const char *runp, const char *tmpp)
-{
-    struct stat st;
-    return (stat(runp, &st) == 0 && S_ISSOCK(st.st_mode)) ? runp : tmpp;
-}
-
-#define SOCKET_PATH loraham_sockpath("/run/loraham/lora433.sock", "/tmp/lora433.sock")
-#define CONFIG_SOCKET_PATH loraham_sockpath("/run/loraham/loraconf433.sock", "/tmp/loraconf433.sock")
+/* The sockets of a daemon under systemd. A daemon started by hand puts them in
+ * its own folder (LORAHAM_SOCKET_DIR): name them with the two options below. */
+#define SOCKET_PATH "/run/loraham/lora433.sock"
+#define CONFIG_SOCKET_PATH "/run/loraham/loraconf433.sock"
 
 /* --data-socket / --conf-socket: a path given on the command line is used as
- * is for every open of that socket; without it each open evaluates the macro
- * above (so a daemon started later is still found). */
+ * is for every open of that socket; without it each open takes the path above. */
 static const char *g_data_socket_opt = NULL;
 static const char *g_conf_socket_opt = NULL;
 
@@ -65,9 +55,9 @@ static void lorachat_usage(FILE *f)
 {
     fprintf(f, "usage: loraham_chat [--data-socket PATH] [--conf-socket PATH]\n"
                "  --data-socket PATH  the daemon's raw data socket"
-               " (default /run/loraham/lora433.sock, else /tmp/lora433.sock)\n"
+               " (default /run/loraham/lora433.sock)\n"
                "  --conf-socket PATH  its CONF socket"
-               " (default /run/loraham/loraconf433.sock, else /tmp/loraconf433.sock)\n"
+               " (default /run/loraham/loraconf433.sock)\n"
                "  -h, --help          this help\n");
 }
 
@@ -732,10 +722,7 @@ int lorachat_connect_data(void)
     sock_fd = lorachat_connect_path(data_path());
     if (sock_fd >= 0)
         return 0;
-    if (g_data_socket_opt)
-        fprintf(stderr, "cannot connect to %s: %s\n", g_data_socket_opt, strerror(errno));
-    else
-        printf("Socket Fehler!\n");
+    fprintf(stderr, "cannot connect to %s: %s\n", data_path(), strerror(errno));
     return 1;
 }
 

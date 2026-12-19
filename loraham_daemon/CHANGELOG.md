@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** chat no longer looks for the daemon's sockets in `/tmp`, only in `/run/loraham`. Beside a daemon
+  started by hand, start it with `--data-socket PATH --conf-socket PATH`.
+
 ## 1.7.7
 
 - **Build change:** RadioLib 8.0.0-105-gb79d3434 (`b79d3434edb5`); source builders must use this checkout

@@ -262,12 +262,12 @@ The lock directory must also not be group- or world-writable — a plain `mkdir`
 `umask 002` gives `0775` and the daemon refuses it with `gruppen-/weltbeschreibbar (mode=0775)`.
 
 ```bash
-mkdir -p ~/loraham-run && chmod 755 ~/loraham-run
+mkdir -p ~/loraham-run && chmod 700 ~/loraham-run
 
-LORAHAM_SOCKET_DIR=/tmp LORAHAM_RUNTIME_DIR=~/loraham-run \
+LORAHAM_SOCKET_DIR=~/loraham-run LORAHAM_RUNTIME_DIR=~/loraham-run \
   ./loraham_daemon --radio 433 --hw loraham
 
-LORAHAM_SOCKET_DIR=/tmp LORAHAM_RUNTIME_DIR=~/loraham-run \
+LORAHAM_SOCKET_DIR=~/loraham-run LORAHAM_RUNTIME_DIR=~/loraham-run \
   ./loraham_daemon --radio 868 --hw loraham
 ```
 
