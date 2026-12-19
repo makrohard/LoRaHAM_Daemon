@@ -2,8 +2,20 @@
 
 ## Unreleased
 
-- **Breaking:** chat no longer looks for the daemon's sockets in `/tmp`, only in `/run/loraham`. Beside a daemon
-  started by hand, start it with `--data-socket PATH --conf-socket PATH`.
+Breaking release!
+
+What breaks
+
+- Chat started without its socket options no longer finds a daemon whose sockets are in `/tmp`: it looks in
+  `/run/loraham` only.
+
+How to fix
+
+- Upgrading from 1.7.7: beside a daemon started by hand in another folder (its `LORAHAM_SOCKET_DIR`), start chat
+  with both of that daemon's sockets: `--data-socket PATH --conf-socket PATH`.
+
+Main features
+
 - Chat takes `SF`, `BW`, `CR`, `CRC`, `PREAMBLE`, `SYNC` and `LDRO` from `lorachat.conf`.
 
 ## 1.7.7
