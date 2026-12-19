@@ -58,11 +58,12 @@ without radio hardware, is in [`tests/README.md`](tests/README.md).
 ## Run
 
     mkdir -p ~/loraham-run && chmod 700 ~/loraham-run
-    LORAHAM_SOCKET_DIR=~/loraham-run ./loraham_daemon --radio 433
+    LORAHAM_SOCKET_DIR=~/loraham-run LORAHAM_RUNTIME_DIR=~/loraham-run \
+      ./loraham_daemon --radio 433
 
-That is the direct, no-systemd start: the sockets land in `~/loraham-run`, and you name them to the
-[chat client](../clients/chat/README.md#start-a-daemon-first). Run it in the foreground and it prints live RX, TX and debug
-output.
+That is the direct, no-systemd start: the sockets and the lock land in `~/loraham-run`, and you name
+the sockets to the [chat client](../clients/chat/README.md#start-a-daemon-first). Run it in the
+foreground and it prints live RX, TX and debug output.
 
 `--rflog on --rflog-path /absolute/rf-daemon-433.log` keeps a persistent RF log: one line per
 frame received (with RSSI/SNR) or transmitted (with its outcome), raw payload as hex and ASCII,

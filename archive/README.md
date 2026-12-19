@@ -160,10 +160,9 @@ file's header comment.
 
 ## Clients
 
-A daemon on its own does nothing visible. The chat TUI, the APRS iGate, the dual-band RSSI bars and
-the Meshtastic decryptor are in [`../clients/`](../clients/), and all of them fall back to the
-`/tmp` sockets these daemons use. [`../clients/README.md`](../clients/README.md) has the compile
-line and the options for each. Chat additionally needs:
+A daemon on its own does nothing visible. The chat TUI is in [`../clients/`](../clients/); for these
+daemons it needs the two socket options named above. [`../clients/README.md`](../clients/README.md)
+has the compile line and the options. Chat additionally needs:
 
     sudo apt install libncurses5-dev libncursesw5-dev -y
 

@@ -27,8 +27,7 @@ installed).
 
 ### Changes
 
-- v1.3.0: `--data-socket` and `--conf-socket`, so chat follows a daemon started with `--id`. Without
-  them chat behaves as before.
+- v1.3.0: `--data-socket` and `--conf-socket`, so chat follows a daemon started with `--id`.
 
 ## Start a daemon first
 

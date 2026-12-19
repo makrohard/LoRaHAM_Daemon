@@ -499,6 +499,8 @@ int main(int argc, char **argv)
         { "missing value", { (char *)"loraham_chat", (char *)"--conf-socket", NULL }, "--conf-socket needs a path" },
         { "a data socket nobody listens on", { (char *)"loraham_chat", (char *)"--data-socket", dead, NULL },
           "cannot connect to" },
+        { "no options and no daemon", { (char *)"loraham_chat", NULL },      /* needs a host without a daemon */
+          "cannot connect to /run/loraham/lora433.sock: " },
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         char out[4096];
