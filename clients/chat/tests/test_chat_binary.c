@@ -210,15 +210,26 @@ static void drain_ms(int master, int ms)
     read_until(master, "\001never\001", sink, sizeof(sink), ms);
 }
 
+/* 1 once chat has read everything sent to it, 0 after 5 s or on an error. */
+static int all_read(int dfd)
+{
+    int unread = 0;
+    for (int t = 0; t < 5000 && ioctl(dfd, SIOCOUTQ, &unread) == 0; t++) {
+        if (unread == 0)
+            return 1;
+        usleep(1000);
+    }
+    return 0;
+}
+
 /* One received frame, as the daemon hands it to a data client. The data
  * socket is a byte stream and chat takes one read as one frame, so the frame
  * before must have been read: else a busy machine merges the two. */
 static void send_frame(int dfd, const char *sender)
 {
     char f[160];
-    int unread = 0;
-    for (int t = 0; t < 5000 && ioctl(dfd, SIOCOUTQ, &unread) == 0 && unread > 0; t++)
-        usleep(1000);
+    if (!all_read(dfd))
+        expect("ui: chat has read the frame before", 0);
     int n = snprintf(f, sizeof(f), "\x3c\xff\x01%s>APRS,WIDE1-1::ALL      :msg from %s", sender, sender);
     if (write(dfd, f, (size_t)n) != n) { }
 }
@@ -427,6 +438,7 @@ static void scenario_one_drawing_thread(void)
         send_frame(dfd, name);
         drain_ms(master, 20);
     }
+    expect("ui: chat has read the last frame too", all_read(dfd));
     drain_ms(master, 200);
     if (write(master, "DL1TST\r\033", 8) != 8) { }
     expect("ui: the overflow: the dropped count is shown", wait_file(hist, "|System|(6 lines dropped)", 3000));
