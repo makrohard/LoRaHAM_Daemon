@@ -17,6 +17,7 @@ How to fix
 Main features
 
 - Chat takes `SF`, `BW`, `CR`, `CRC`, `PREAMBLE`, `SYNC` and `LDRO` from `lorachat.conf`.
+- Chat reads only the first word of a frequency or radio value in `lorachat.conf`, so a remark may follow it.
 
 ## 1.7.7
 

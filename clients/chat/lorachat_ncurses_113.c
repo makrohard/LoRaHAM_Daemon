@@ -312,11 +312,12 @@ void load_config() {
         if (strcmp(line, "CALL") == 0) strncpy(CALL_SIGN, val, 19);
         else if (strcmp(line, "PATH") == 0) strncpy(APRS_PATH, val, 29);
         else if (strcmp(line, "DEST") == 0) snprintf(destination_callsign, 10, "%-9s", val);
-        else if (strcmp(line, "TX") == 0) strncpy(TX_FREQ, val, 9);
-        else if (strcmp(line, "RX") == 0) strncpy(RX_FREQ, val, 9);
+        /* Of a value for the SET only the first word counts; a blank one keeps the default. */
+        else if (strcmp(line, "TX") == 0) sscanf(val, "%9s", TX_FREQ);
+        else if (strcmp(line, "RX") == 0) sscanf(val, "%9s", RX_FREQ);
         else for (size_t i = 0; i < RADIO_SET_N; i++)
-            if (*val && strcmp(line, radio_set[i].key) == 0)
-                snprintf(radio_set[i].val, sizeof(radio_set[i].val), "%s", val);
+            if (strcmp(line, radio_set[i].key) == 0)
+                sscanf(val, "%11s", radio_set[i].val);
     }
     fclose(f);
 }

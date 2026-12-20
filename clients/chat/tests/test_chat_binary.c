@@ -315,7 +315,9 @@ static int wait_file(const char *path, const char *part, int ms)
     return file_has(path, part);
 }
 
-/* The seven radio values in lorachat.conf, none of them chat's default, and the SET chat makes of them. */
+/* The seven radio values in lorachat.conf, none of them chat's default, as a user may type them (only the first word
+ * of a value counts), as chat writes them back, and the SET chat makes of them. */
+#define RADIO_TYPED "SF=9 POWER=17\nBW= 62.5\nCR=7 # home\nCRC=0\nPREAMBLE=16\t\nSYNC=0x2B\nLDRO=0\n"
 #define RADIO_LINES "SF=9\nBW=62.5\nCR=7\nCRC=0\nPREAMBLE=16\nSYNC=0x2B\nLDRO=0\n"
 #define RADIO_SET "SF=9 BW=62.5 CR=7 CRC=0 PREAMBLE=16 SYNC=0x2B LDRO=0"
 
@@ -331,7 +333,7 @@ static void scenario_one_drawing_thread(void)
     snprintf(sets, sizeof(sets), "%s/sets.log", dir);
     FILE *cf = fopen(conf, "w");
     if (cf) {
-        fputs("TX=433.900\nRX=433.900\n" RADIO_LINES, cf);
+        fputs("TX=433.900 \nRX=433.900 # home\n" RADIO_TYPED, cf);
         fclose(cf);
     }
     int dl = listen_at(dpath), cl = listen_at(cpath);
@@ -560,7 +562,7 @@ int main(int argc, char **argv)
     snprintf(conf, sizeof(conf), "%s/lorachat.conf", g_dir);
     FILE *cf = fopen(conf, "w");
     if (cf) {
-        fputs("TX=433.900\nRX=433.900\nSF=\nLDRO=\n", cf);      /* a blank value is chat's default */
+        fputs("TX=433.900\nRX=433.900\nSF=\nLDRO= \n", cf);     /* a blank value is chat's default */
         fclose(cf);
     }
     int master = -1;
@@ -585,7 +587,8 @@ int main(int argc, char **argv)
                                  buf, sizeof(buf), 3000));
     /* 1.4.2: chat leaves the power alone (what LHPC applied stays). */
     read_until(c2, "\001never\001", buf + strlen(buf), sizeof(buf) - strlen(buf), 300);
-    expect("... and it sets no POWER", c2 >= 0 && strstr(buf, "SET FREQ=433.900") && !strstr(buf, "POWER="));
+    expect("... and nothing else: no POWER",
+           c2 >= 0 && strcmp(buf, "SET FREQ=433.900 SF=12 BW=125 CR=5 CRC=1 PREAMBLE=8 SYNC=0x12 LDRO=AUTO") == 0);
     read_until(master, "> ", buf, sizeof(buf), 2000);   /* the input line is drawn */
     if (write(master, "hello-bin\r", 10) != 10) { }
     expect("a typed line arrives on the data socket as its frame",
