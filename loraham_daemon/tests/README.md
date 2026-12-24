@@ -33,6 +33,13 @@ hardware, frequency settings, and RF conditions:
 processes after each test, parses per-test `Summary:` lines, and prints a final
 OK/FAIL/SKIP/XFAIL/XPASS table.
 
+The tests put the daemon's sockets in `/tmp`. A killed run can leave them there, and
+`test_interface_baseline` then fails. With no daemon running, remove them:
+
+```bash
+rm -f /tmp/lora*.sock
+```
+
 ### Radio hardware
 
 A daemon instance only stays up once its radio reports ready, and no radio can
