@@ -10,6 +10,10 @@ cc -std=gnu11 -Wall -o "$out/test_socket_options" tests/test_socket_options.c -l
 # A /tmp daemon socket of another user is refused; outside /tmp it is not checked.
 cc -std=gnu11 -Wall -o "$out/test_peer_owner" tests/test_peer_owner.c -lncurses -lpthread
 "$out/test_peer_owner"
+# What chat keeps of a line, in memory and in its history file.
+cc -std=gnu11 -Wall -o "$out/test_history_lines" tests/test_history_lines.c -lncurses -lpthread
+mkdir "$out/history"
+"$out/test_history_lines" "$out/history"
 # The built binary as its own process: refusals without a terminal, a real
 # run on a pseudo-terminal against two listeners.
 cc -std=gnu11 -Wall -o "$out/loraham_chat" lorachat_ncurses_113.c -lncurses -lpthread

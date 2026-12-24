@@ -4,6 +4,8 @@
 
 - Started with `-d` and `--rflog on`, the daemon left the RF log file empty and wrote its lines into the background
   log. The RF log file now gets them.
+- Chat showed and saved a garbled line when a sender was 19 characters long or a typed line 255: the field ran on
+  into what followed. Both now end where they end.
 
 ## 1.8.0
 

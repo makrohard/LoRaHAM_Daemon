@@ -460,8 +460,9 @@ static void wait_for_tx_complete(long before) {
 
 void add_to_history(const char* sender, const char* text, int pair) {
     ChatLine new_line;
-    strncpy(new_line.sender, sender, 19);
-    strncpy(new_line.text, text, MAX_MSG_LEN - 1);
+    /* snprintf always ends the field; strncpy does not when the source fills it. */
+    snprintf(new_line.sender, sizeof(new_line.sender), "%s", sender);
+    snprintf(new_line.text, sizeof(new_line.text), "%s", text);
     new_line.color_pair = pair;
 
     // Aktuelle Uhrzeit holen
