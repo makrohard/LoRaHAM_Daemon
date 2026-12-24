@@ -58,8 +58,10 @@ jobs:
         run: |
           set -euo pipefail
           source "$GITHUB_WORKSPACE/.github/ci/radiolib.lock"
-          git clone --filter=blob:none "$RADIOLIB_URL" "$RUNNER_TEMP/RadioLib"
-          git -C "$RUNNER_TEMP/RadioLib" checkout --detach "$RADIOLIB_COMMIT"
+          source "$GITHUB_WORKSPACE/.github/ci/retry.sh"
+          # --no-checkout: a clone that breaks off in its own checkout leaves a folder no second try accepts.
+          retry 3 git clone --filter=blob:none --no-checkout "$RADIOLIB_URL" "$RUNNER_TEMP/RadioLib"
+          retry 3 git -C "$RUNNER_TEMP/RadioLib" checkout --detach "$RADIOLIB_COMMIT"
           cmake -S "$RUNNER_TEMP/RadioLib" -B "$RUNNER_TEMP/RadioLib/build" \
             -DBUILD_SHARED_LIBS=OFF
           cmake --build "$RUNNER_TEMP/RadioLib/build" --parallel 2
@@ -75,8 +77,9 @@ jobs:
         run: |
           set -euo pipefail
           source "$GITHUB_WORKSPACE/.github/ci/libpinedio.lock"
-          git clone --filter=blob:none "$PINEDIO_URL" "$RUNNER_TEMP/libch341-spi-userspace"
-          git -C "$RUNNER_TEMP/libch341-spi-userspace" checkout --detach "$PINEDIO_COMMIT"
+          source "$GITHUB_WORKSPACE/.github/ci/retry.sh"
+          retry 3 git clone --filter=blob:none --no-checkout "$PINEDIO_URL" "$RUNNER_TEMP/libch341-spi-userspace"
+          retry 3 git -C "$RUNNER_TEMP/libch341-spi-userspace" checkout --detach "$PINEDIO_COMMIT"
           echo "PINEDIO_DIR=$RUNNER_TEMP/libch341-spi-userspace" >> "$GITHUB_ENV"
 
       # Its own step: the test counts every loraham_daemon on the runner, so it must not
@@ -163,8 +166,9 @@ jobs:
         run: |
           set -euo pipefail
           source "$GITHUB_WORKSPACE/.github/ci/radiolib.lock"
-          git clone --filter=blob:none "$RADIOLIB_URL" "$RUNNER_TEMP/RadioLib"
-          git -C "$RUNNER_TEMP/RadioLib" checkout --detach "$RADIOLIB_COMMIT"
+          source "$GITHUB_WORKSPACE/.github/ci/retry.sh"
+          retry 3 git clone --filter=blob:none --no-checkout "$RADIOLIB_URL" "$RUNNER_TEMP/RadioLib"
+          retry 3 git -C "$RUNNER_TEMP/RadioLib" checkout --detach "$RADIOLIB_COMMIT"
           cmake -S "$RUNNER_TEMP/RadioLib" -B "$RUNNER_TEMP/RadioLib/build" \
             -DBUILD_SHARED_LIBS=OFF
           cmake --build "$RUNNER_TEMP/RadioLib/build" --parallel 2
@@ -175,8 +179,9 @@ jobs:
         run: |
           set -euo pipefail
           source "$GITHUB_WORKSPACE/.github/ci/libpinedio.lock"
-          git clone --filter=blob:none "$PINEDIO_URL" "$RUNNER_TEMP/libch341-spi-userspace"
-          git -C "$RUNNER_TEMP/libch341-spi-userspace" checkout --detach "$PINEDIO_COMMIT"
+          source "$GITHUB_WORKSPACE/.github/ci/retry.sh"
+          retry 3 git clone --filter=blob:none --no-checkout "$PINEDIO_URL" "$RUNNER_TEMP/libch341-spi-userspace"
+          retry 3 git -C "$RUNNER_TEMP/libch341-spi-userspace" checkout --detach "$PINEDIO_COMMIT"
           echo "PINEDIO_DIR=$RUNNER_TEMP/libch341-spi-userspace" >> "$GITHUB_ENV"
 
       - name: Build the daemon without lgpio
