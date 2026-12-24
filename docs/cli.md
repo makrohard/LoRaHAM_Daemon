@@ -55,7 +55,7 @@ The first invocation owns the 433 MHz radio, the second the 868 MHz radio.
 | `-h`, `--help` | none | — | — |
 
 `-v` / `--version` prints the version and exits with success. `-h` / `--help` prints the usage
-text (all options but the two `--rflog` ones, defaults, the socket paths of every band) and exits with success. The version
+text (options, defaults, the socket paths of every band) and exits with success. The version
 string comes from `daemon_version.h` alone, which is also what the daemon prints at startup:
 
 ```

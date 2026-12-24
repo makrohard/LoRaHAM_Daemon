@@ -315,6 +315,8 @@ static void daemon_print_usage(const char *argv0)
            daemon_ocp_valid_text(DAEMON_CHIP_FAMILY_SX127X));
     printf("                          SX1262: %s (default: 100)\n",
            daemon_ocp_valid_text(DAEMON_CHIP_FAMILY_SX1262));
+    printf("      --rflog VAL         RF log, one line per frame received or sent: on, off (default: off)\n");
+    printf("      --rflog-path PATH   the RF log's file, an absolute path; --rflog on needs it\n");
     printf("  -h, --help       print this help and exit\n");
     printf("\n");
     printf("Sockets (only those of the selected band are created):\n");

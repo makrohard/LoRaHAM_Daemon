@@ -190,3 +190,6 @@ jobs:
 
       - name: Test the daemon built without lgpio
         run: loraham_daemon/tests/test_no_lgpio_daemon.sh loraham_daemon/loraham_daemon
+
+      - name: The help text lists every option
+        run: loraham_daemon/tests/test_help_options.sh loraham_daemon/loraham_daemon
