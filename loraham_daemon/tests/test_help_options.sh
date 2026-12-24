@@ -3,7 +3,7 @@
 set -euo pipefail
 bin="$(realpath -- "$1")"
 src="$(dirname -- "$(realpath -- "$0")")/../loraham_daemon.cpp"
-options="$(sed -n '/struct option long_options\[\]/,/^ *};/s/^ *{"\([a-z-]*\)",.*/\1/p' "$src")"
+options="$(sed -n '/struct option long_options\[\]/,/^ *};/s/^ *{"\([a-z0-9-]*\)",.*/\1/p' "$src")"
 help="$("$bin" --help)"
 fails=0
 grep -qx help <<< "$options" || { echo "[FAIL] no option table found in $src"; fails=1; }

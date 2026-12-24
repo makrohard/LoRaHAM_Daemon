@@ -69,6 +69,7 @@ same rule.
 - `test_daemon_liveness.sh`: the runner's check for a running daemon, which must not count one that has exited and waits to be reaped.
 - `test_ci_tmp_leftovers.sh`: CI's check that a test run leaves nothing in `/tmp`.
 - `test_no_lgpio_daemon.sh`: below.
+- `test_help_options.sh`: below.
 
 ## Test concept
 
