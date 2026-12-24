@@ -1734,6 +1734,51 @@ static void scenario_chat_keeps_power(void)
     stop(pid);
 }
 
+/* Background mode (-d) with the RF log on: a received packet's line is in the RF
+ * log file and not in the background log. That log's path is fixed
+ * (/tmp/lora_daemon-<id>.log): the id carries this test's pid, and the file is
+ * removed at the end. */
+static void scenario_background_rflog(void)
+{
+    reset_dirs();
+    const std::string id = "bg" + std::to_string((int)getpid());
+    const std::string bglog = "/tmp/lora_daemon-" + id + ".log";
+    const std::string rflog = g_tmp + "/bg-rf.log";
+    const std::string C = "loraconf-" + id + ".sock";
+    unlink(bglog.c_str());
+    unlink(rflog.c_str());
+    write_text(g_fake + "/rxpoll", "1\n");
+    bus("1-2 SERIAL01 1\n");
+    pid_t starter = start(mesh({ "--id", id, "-d", "--rflog", "on", "--rflog-path", rflog }), g_tmp + "/bg.log");
+    expect("BG the starting process ends with 0", wait_exit(starter, 5000) == 0);
+    expect("BG READY in the background", wait_status(C, "RADIO=READY", 8000));
+    write_text(g_fake + "/rx.tmp", "BG-RFLOG");
+    rename((g_fake + "/rx.tmp").c_str(), (g_fake + "/rx").c_str());
+    expect("BG the received packet's line is in the RF log file", wait_log(rflog, "ascii=\"BG-RFLOG\"", 3000));
+    expect("BG the background log holds the daemon's own lines and no RF log line",
+           log_has(bglog, "[Daemon] ") && !log_has(bglog, "ascii=\"BG-RFLOG\""));
+    /* The daemon is no child of this test: the fake library's log names its pid,
+     * and it is gone when its CONF socket takes no connection any more. */
+    pid_t pid = (pid_t)atoi(read_text(g_fake + "/log").c_str());
+    bool gone = false;
+    if (pid > 1) {
+        kill(pid, SIGTERM);
+        uint64_t end = now_ms() + 10000;
+        while (!gone && now_ms() < end) {
+            int c = connect_to(C);
+            gone = c < 0;
+            if (c >= 0)
+                close(c);
+            if (!gone)
+                sleep_ms(50);
+        }
+        if (!gone)
+            kill(pid, SIGKILL);
+    }
+    expect("BG the background daemon ends at SIGTERM", gone);
+    unlink(bglog.c_str());
+}
+
 static void scenario_no_hotplug(void)
 {
     reset_dirs();
@@ -1858,6 +1903,7 @@ int main(int argc, char *argv[])
     scenario_gap();
     scenario_fds();
     scenario_no_hotplug();
+    scenario_background_rflog();
     scenario_pinedio_power();
     scenario_chat_keeps_power();
     }

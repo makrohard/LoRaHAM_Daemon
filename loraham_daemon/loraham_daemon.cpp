@@ -814,7 +814,16 @@ static void daemon_startup_sequence(int argc, char *argv[])
 
     // Enter background mode when requested.
     if (is_daemon) {
+        /* Background mode closes every descriptor above 2, the RF log's too
+         * (opened while the arguments were parsed, so that a bad path is told
+         * in the terminal): close it here and open it again afterwards. */
+        daemon_rflog_stop();
         daemon_lifecycle_enter_background(daemon_band_daemon_log_path());
+        char rflog_err[512];
+        if (!daemon_rflog_start(rflog_err, sizeof(rflog_err))) {
+            fprintf(stderr, "%s\n", rflog_err);
+            exit(EXIT_FAILURE);
+        }
         daemon_debug_ctx("STARTUP", "daemon mode active");
     }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Started with `-d` and `--rflog on`, the daemon left the RF log file empty and wrote its lines into the background
+  log. The RF log file now gets them.
+
 ## 1.8.0
 
 Breaking release!
