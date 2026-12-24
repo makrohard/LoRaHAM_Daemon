@@ -57,6 +57,12 @@ device exists these tests run for real and a daemon that does not come up is a
 `FAIL`, so the skip cannot mask a regression. `test_multi_instance` uses the
 same rule.
 
+### Tests CI runs beside the runner
+
+- `test_daemon_liveness.sh`: the runner's check for a running daemon, which must not count one that has exited and waits to be reaped.
+- `test_ci_tmp_leftovers.sh`: CI's check that a test run leaves nothing in `/tmp`.
+- `test_no_lgpio_daemon.sh`: below.
+
 ## Test concept
 
 The tests should protect externally relevant behavior:
@@ -104,6 +110,7 @@ DATA/RF/TX:
 - `test_rf_packet`
 - `test_framed_data` (including `TX_RESULT` layout)
 - `test_framed_data_tx`
+- `test_framed_rx_contract` (`RX_PACKET` carries RSSI and SNR before the RF bytes; raw clients see the RF bytes only)
 - `test_tx_failure_keeps_client`
 
 Client/socket/runtime:
@@ -121,15 +128,15 @@ Lifecycle/helper behavior:
 
 - `test_daemon_radio_selection` (`--radio` 433, 868 and 915; anything else refused)
 - `test_hf_path` (the HF path of 868 and 915, not 433: the RX buffer cleared after a read, inside its length; the 50 ms TX guard, counted through a test hook, never timed)
-- `test_hardware_profile` (`--hw` preset resolution: legacy per-band identity, Uputronics NC pins/capabilities/slot LEDs, Waveshare SX1262 pin set, the Meshstick's CH341 pin set / 868-only / no Pi claims / 22 dBm ceiling while every Pi preset stays non-USB, unknown-preset rejection)
+- `test_hardware_profile` (`--hw` preset resolution: legacy per-band identity, Uputronics NC pins/capabilities/slot LEDs, Waveshare SX1262 pin set, the USB sticks' CH341 pin sets, bands and no Pi claims, the Meshstick's 22 dBm ceiling, while every Pi preset stays non-USB, unknown-preset rejection)
 - `test_ch341_hal` (the real `Ch341Hal`, `Sx1262Driver` and pinned RadioLib on `tests/fakes/ch341_fake_adapter.h` backed by the SX126x register model: boot, RX interrupt on D6, RXEN on D1 in RX/standby, SET POWER up to 22 under the preset ceiling, FSK and back, closed opcode list; startup USB failures latch without exiting; the device closes exactly once on a clean stop, a `begin()` failure after open and, in a forked child, the exit 5 after a failed transfer or a lost device)
 - `test_instance_id` (`--id`: the accepted format, the socket/lock/`-d` log names with and without it on both bands, r3/r3f distinct, the 107-byte socket path limit measured in bytes incl. a multibyte directory; the 915 band's names, range 902.0–928.0, boot defaults and no LED; the real binary refuses a bad id with exit 1 and an over-long path with exit 4, `--radio 915` on a Pi preset and an unknown band with exit 1)
-- `test_usb_wait` (the unplug-wait state machine on fakes: a loss sets UNPLUGGED at once, LEFT decides gone, else the 500 ms deadline and the presence check; teardown waits for radio_mutex without blocking; an arrival during the teardown is kept, one while READY dropped; a failed re-init is FAILED + exit 5; a reopen runs one step per pass)
+- `test_usb_wait` (the unplug-wait state machine on fakes: a loss sets UNPLUGGED at once, LEFT decides gone, else the 500 ms deadline and the presence check; teardown waits for radio_mutex without blocking; an arrival during the teardown is kept, one while READY dropped; a reopen runs one step per pass; an I/O error with the stick present and a failed re-init: `--radio-error exit` ends with exit 5, `retry` closes the stick and retries on the backoff)
 - `test_ch341_monitor` (the real `ch341_monitor.c` against `tests/fakes/stub_libusb`: no hotplug -> no monitor; pollfds and their generation; bind by bus/port/address; the presence check opens nothing and sends nothing; a new connection at the same address, a LEFT after the first look and a removal after the first look all read as gone; the one-stick scan steps; the two serial requests share one 200 ms budget; more than 64 sticks counted; references released)
 - `test_ch341_select` (which Meshstick: `--usb-serial` in either order, inconclusive and not-unique cases, Rule B holds/releases/cap/seed/gap, the stick without a serial and its port, BUSY with the `BUSY:` reason, ACCESS from its first observation and cleared on resolution, the settle on an ARRIVED burst, more than 16 sticks, `BOUND=` text, unreadable serials, `--usb-port`: that port only, opened by port, refusals and the library without the open by port)
 - `test_config_replay` (the replay record through the real CONF apply path: last value per key, a MODE switch starts over, failed/rejected keys and GETRSSI not recorded, the replay reproduces the record, the per-key values `GET STATUS` reports as `FREQ=`/`SF=`/`POWER=`)
 - `test_config_replay_sx1262` (the replay through the real apply path to the real `Sx1262Driver` on the SX126x register model: every LoRa and every SX1262 FSK key recorded and replayed, `POWER=22` with its warning again, the over-current limit after the re-init and after a replayed MODE)
-- `test_ch341_process` (the real daemon binary on a scripted Meshstick library, `tests/fakes/ch341_process_fake.c`: unplug keeps every client and accepts new ones, TX refused, one TX result for a TX in flight; `USBWAIT=`/`BOUND=` follow the runtime; same port, other port, a serial or unreadable-serial stick on the port, BUSY until released; the return replays the configuration; exit 5 for an I/O error with the stick present, a failed re-init and a failed replay; ACCESS exit 4 at start and a wait on reopen; `--id` instances side by side, a duplicate id exits 3 before any USB open, a second id on a claimed stick exits 4 with `BUSY:`; `--usb-serial` / `--usb-port` refusals exit 1; `--usb-port` opens its port only, a library without the open by port exits 4; SIGTERM closes the monitor after the stick; no spin on a stale monitor fd; no hotplug keeps exit 5)
+- `test_ch341_process` (the real daemon binary on a scripted Meshstick library, `tests/fakes/ch341_process_fake.c`: unplug keeps every client and accepts new ones, TX refused, one TX result for a TX in flight; `USBWAIT=`/`BOUND=` follow the runtime; same port, other port, a serial or unreadable-serial stick on the port, BUSY until released; the return replays the configuration; `--radio-error exit`: exit 5 for an I/O error with the stick present, a failed re-init and a failed replay; `retry`: the backoff and the recovery; ACCESS exit 4 at start and a wait on reopen; `--id` instances side by side, a duplicate id exits 3 before any USB open, a second id on a claimed stick exits 4 with `BUSY:`; `--usb-serial` / `--usb-port` refusals exit 1; `--usb-port` opens its port only, a library without the open by port exits 4; SIGTERM closes the monitor after the stick; no spin on a stale monitor fd; no hotplug keeps exit 5)
 - `test_ch341_loader` (fake adapter libraries built at run time: missing file, not a shared object, missing dependency, missing symbol, wrong commit and no expected commit are each refused with the reason, leave the table untouched and leave no refused library loaded; the right commit loads every entry; the optional `loraham_ch341_open_port` resolved when exported, NULL otherwise; the bundle path is `<exe dir>/lib/`)
 - `test_ch341_adapter` (the real `ch341_adapter.c`, compiled at run time against a stub pine64 library: open marks D3/D5 as outputs and close deinitialises once; a failing D3 or D5 pin-mode call makes open return NULL after deinitialising; a failing init returns NULL with nothing to deinitialise; a 0 with a NULL handle or OUT transfer is a failed open; a Rule B walk writes one pin command per open (RESET high, D0 state low), no SPI, nothing on release, references balanced over three cycles; built against a library with `pinedio_init_at_port`: the open by port passes its port with the same settings, an empty port opens nothing; without it the symbol is absent)
 - `test_ch341_no_dlopen` (a copy of the real daemon with a marker library in `lib/`: every existing preset on both bands never opens it and still reports its SPI chip select; `meshstick-1262` does open it, without any library exits 4 naming the missing file, and with an acceptable library prints no Pi chip-select line)
@@ -140,17 +147,20 @@ Lifecycle/helper behavior:
 - `test_high_power_boot` (`--high-power`: unset is OFF, the bare flag is ON, idempotent, reset)
 - `test_ocp_boot` (`--ocp`: digits-only parsing, the exact representable set per chip family, the
   family default when absent, and the one startup notice line per case)
+- `test_cad_rssi_boot` (`--cad-rssi` parsing and range, unset keeps the default)
+- `test_rflog` (the RF log: line format, `--rflog` / `--rflog-path` parsing, the roll-over at the size limit with the same inode)
+- `test_rx_rearm` (a failed RX re-arm: `FAILED` at boot; at runtime latched, counted, retried once a second and `FAILED` after the limit)
 - `test_event_loop` (persistent reconciliation, mask changes, stale removal, and fd reuse)
 - `test_daemon_timing`
 - `test_daemon_lifecycle`
 - `test_radio_health`
 - `test_sx127x_power_register` (real driver + pinned RadioLib on the register model: `POWER=20` writes `RegPaDac` 0x87 with the same OCP as every level (100 mA, or `--ocp`: 150 mA on every path, 0 = OcpOn cleared), 17 / a `MODE` switch / a boot over a boosted chip restore 0x84, no permission or 18/19 touch nothing, a rejected write is a returned error)
-- `test_radio_cad_probe` also pins the duplicate-RX regression the live matrix caught: the probe
+- `test_radio_cad_probe` also pins that no packet is delivered twice: the probe
   takes the packet-received alert OFF DIO0 before scanning and reinstalls it after, because
-  `startChannelScan()` remaps that pin from RxDone to CadDone -- leaving it attached made CAD
-  completion fire the RX callback and re-deliver the previous packet from a stale FIFO.
+  `startChannelScan()` remaps that pin from RxDone to CadDone -- left attached, CAD completion would
+  fire the RX callback and deliver the previous packet again.
 - `test_radio_cad_probe` (incl. capability gating: a profile that declares no trustworthy active CAD
-  never calls scanChannel and answers from the passive RSSI probe; and the HW-3 preconditions --
+  never calls scanChannel and answers from the passive RSSI probe; and the preconditions --
   outside LoRa or while an RX re-arm is pending the passive probe makes ZERO radio calls and the
   active probes keep their non-destructive snapshot but run neither the CAD nor the re-arm)
 - `test_radio_cad_probe` also pins that a probe leaves a frame still arriving alone (BUSY with no
@@ -161,6 +171,8 @@ Lifecycle/helper behavior:
   a frame that keeps arriving is never scanned, flapping noise is scanned at each quiet reading;
   past the bound a status that stays true is held off (the scan decides at every probe, also over
   re-arms) until it reads NONE once, so the MANAGED loop (daemon_tx_executor, CADIDLE 5 polls) keys
+- `test_radio_cad_params` (the SX126x CAD parameter table and the SF / bandwidth record the driver keeps for it)
+- `test_sx1262_cad_params` (`SET CADSYM` / `CADPEAK` / `CADMIN` through the CONF path to the bytes the chip is sent, by `GET CHANNEL` and by the MANAGED gate)
 - `test_cad_rx_progress` (both probe sites on the REAL `Sx1262Driver` and `Sx127xDriver` against the
   REAL pinned RadioLib and the register models: SX1262 RX latches PREAMBLE_DETECTED on top of
   RadioLib's default RX IRQs with DIO1 still on RxDone only; a latched preamble or header without
@@ -217,6 +229,8 @@ Multi-instance (split per-band) operation:
 
 - `test_daemon_led` (selection-aware LED ownership: 433-only / 868-only claims, duplicate-band rejection is fatal, and profile-disabled LED (`led_pin` NC) stays healthy without claims)
 - `test_instance_lock` (per-band instance-ownership locks: 433/868 ownership, duplicate rejection, release-unblocks-restart, and shared-lock inode stability)
+- `test_gpio_lock` (the GPIO pin locks: a held pin refused, taken before the hardware is touched, released when that fails)
+- `test_spi_kernel_cs` (kernel chip selects: the HAL opens the spidev of the CE line and never claims it as a GPIO)
 - `test_locking_pihal` (process-shared SPI transaction lock: cross-process exclusion, recursion guard, fail-closed when the lock dir is unusable, no transfer without the lock, EINTR-retry vs hard-failure on both lock and unlock, and fatal-on-hard-unlock; no radio hardware needed)
 - `test_hal_gpio_failclosed` (HAL GPIO failure semantics: an lgpio read error is never surfaced as a pin
   level and never as a truthy one -- RadioLib's TX and CAD waits are `while(!digitalRead(irq))`, so a
@@ -241,20 +255,20 @@ Public integration baseline:
 - `test_interface_baseline` (CLI incl. `--hw` preset acceptance/rejection, per-band socket exposure, waveshare-profile fail-closed without HAT, LoRa/FSK config, RF write paths, and the startup exit codes: a held GPIO lock, an unusable `spi0.lock` and an unopenable `gpiochip0` all exit `LORAHAM_EXIT_LOCK_ERROR` (4, restart-suppressed), never the restartable 1)
 
 
-## CAD/TX rework guardrail
+## CAD and TX
 
-`test_tx_failure_keeps_client` verifies the M1 behavior: recoverable RF/TX execution failures are reported through the existing ERROR path without closing the framed client connection.
+`test_tx_failure_keeps_client`: recoverable RF/TX execution failures are reported through the existing ERROR path without closing the framed client connection.
 
 - `test_conf_status` covers `TXRESULT`, `TXMODE`, and `GET CHANNEL` CONF state reporting.
 - `test_radio_cad_probe` verifies the real-CAD helper and the DIRECT-mode immediate (no-CAD) TX behavior.
 
 - `test_daemon_tx_outcome` verifies internal TX outcome to framed TX_RESULT status mapping.
 
-- `test_daemon_tx_job` verifies future TX job/result data structures without changing TX behavior.
+- `test_daemon_tx_job` verifies the TX job and result data structures.
 
-- `test_daemon_tx_executor` verifies the synchronous TX executor seam and raw `TxResult` preservation without changing daemon TX behavior.
+- `test_daemon_tx_executor` verifies the synchronous TX executor seam and raw `TxResult` preservation.
 
-- `test_daemon_tx_queue` verifies the bounded TX queue contract and synchronous drain seam without changing daemon TX behavior.
+- `test_daemon_tx_queue` verifies the bounded TX queue contract and synchronous drain seam.
 
 - `test_daemon_tx_worker` verifies the synchronous TX worker test facade and drain seam.
 
@@ -266,13 +280,13 @@ Public integration baseline:
 - `test_data_tx_queue_runtime` also pins the FSK payload boundary at the consumer that matters:
   62 and 63 bytes are sent, 64 and 255 are rejected as INVALID_PACKET before the sender is called
   and before anything is queued, and LoRa still carries the full 255.
-- `test_data_tx_queue_runtime` verifies the opt-in DATA TX async queue path, last-completion bookkeeping, target/sequence/generation propagation, completion queue handoff, RAW/MANAGED CAD wait policy behavior, MANAGED stable-idle enforcement, CAD-timeout flag preservation, and synchronous TX-busy timeout behavior with fast bounded test limits while keeping default DATA TX direct.
+- `test_data_tx_queue_runtime` verifies the DATA TX async queue path, last-completion bookkeeping, target/sequence/generation propagation, completion queue handoff, RAW/MANAGED CAD wait policy behavior, MANAGED stable-idle enforcement, CAD-timeout flag preservation, and synchronous TX-busy timeout behavior with fast bounded test limits.
 
 - `test_daemon_tx_async_worker` verifies the standalone async TX worker lifecycle.
 
 - `test_daemon_tx_async_worker_stress` verifies concurrent submit/stop accounting.
 
-- `test_daemon_tx_async_runtime` verifies daemon-owned async TX worker lifecycle state without live TX routing.
+- `test_daemon_tx_async_runtime` verifies the daemon-owned async TX worker's lifecycle state.
 
 - `test_daemon_tx_completion` verifies encoding internal TX completion results as framed `TX_RESULT` frames, bounded completion queue behavior, targeted slot delivery, stale slot-generation rejection and accounting, main-loop drain delivery, and final-only queued result policy.
 

@@ -80,8 +80,7 @@ draw the wrong conclusion from the other:
 | `DAEMON_STATS_LOG_INTERVAL_MS` | `3600000` ms / 60 min | Cadence of the compact operator stats line | Compile-time only |
 
 `DAEMON_STATS_LOG_INTERVAL_MS` is a fixed constant, not a default: there is no command-line option
-and no runtime setter for the stats cadence. Earlier documentation described it as changeable,
-which was never true.
+and no runtime setter for the stats cadence.
 
 ## Runtime-settable CAD and TX parameters
 
@@ -110,10 +109,8 @@ every other bandwidth are RadioLib's default), and it was measured on two SX1262
 it is a site-measured default, not a Semtech table.
 
 `CADRSSI` is the busy threshold of the **passive** RSSI mechanism: the `CAD=0/1` monitor, and the
-degraded path a profile would take if it declared no trustworthy active CAD. Since the SX127x
-driver polls `RegIrqFlags` for the CAD verdict, every current preset has `CADSCAN=1` — including
-Uputronics, which routes no DIO1 — so `CADRSSI` no longer gates whether `MANAGED` TX transmits.
-See [CAD probes](#cad-probes).
+degraded path a profile would take if it declared no trustworthy active CAD. Every preset has active
+CAD, so `CADRSSI` does not gate whether `MANAGED` TX transmits. See [CAD probes](#cad-probes).
 
 ## TX modes and the TX queue
 
@@ -233,8 +230,8 @@ The band's regulatory limit is the operator's responsibility.
 On an **SX127x** board the continuous range is `2`–`17` dBm, for two separate reasons:
 
 - Below `2` dBm RadioLib drives the **RFO** pin instead of PA_BOOST. That is a different output
-  path, and it is not the one the antenna is connected to on these boards, so `POWER=0` would have
-  meant "transmit into an unconnected pin" while reporting success.
+  path, and it is not the one the antenna is connected to on these boards: `POWER=0` would transmit
+  into an unconnected pin and report success.
 - `18` and `19` dBm are rejected by the pinned RadioLib itself (`checkOutputPower` accepts `2`–`17`
   on PA_BOOST and special-cases exactly `20`). That is an API boundary, not a silicon one — Semtech's
   reference driver reaches them through the boosted PA — but this daemon does not go around the
@@ -268,15 +265,14 @@ datasheet typical draw of 87 mA at +17 dBm on PA_BOOST; the daemon writes its ow
 every `SET POWER`, and after every LoRa/FSK switch, because `beginFSK()` re-pins it.
 
 The value is one per process, at every power level: `--ocp <mA>` ([cli.md](cli.md)), or without it
-**100 mA** on every chip (the SX127x silicon default; 1.3.0 used 140 mA on SX1262). Only values the
+**100 mA** on every chip (the SX127x silicon default). Only values the
 chip can represent are accepted (SX127x `0` = protection off, 45–120 in steps of 5, 130–240 in steps
 of 10; SX1262 5–140 in steps of 5); anything else is refused at startup. `GET STATUS` reports the
 value as `OCP=` ([conf-protocol.md](conf-protocol.md)). The register sequence is pinned by
 `tests/test_sx127x_power_register.cpp` and
 `tests/test_sx1262_ocp_register.cpp` against the real pinned RadioLib.
 
-`20` on SX127x runs on the same value. 1.2.0 raised the limit to 140 mA at exactly `20`; since 1.3.0
-that pairing is gone, so `20` without `--ocp` runs on 100 mA. The datasheet says the limit "should be
+`20` on SX127x runs on the same value: without `--ocp`, on 100 mA. The datasheet says the limit "should be
 adapted to the actual power level" and gives 120 mA as the typical total draw at +20 dBm; `Imax`
 bounds the PA current only, so that typical does not translate into an exact PA figure, but 100 mA
 is likely to limit the amplifier there. The daemon says so at startup when `--high-power` is given
@@ -284,12 +280,9 @@ without `--ocp` or with a value of 100 or less; an operator who wants +20 dBm at
 `--ocp` above 100, which runs without a notice. `--ocp 0` prints a warning at startup ("warranty void,
 hardware may be in danger"); no value has been current-measured on these boards.
 
-The defect the 100 mA fixes is that RadioLib's 60 mA sits *below* the typical draw at +17, so the
-protection can trip during ordinary transmission. Restoring the silicon default corrects that and
-asserts no figure of the project's own: it leaves the part exactly as protected as an unconfigured
-one. An earlier revision used 120 mA as a selected margin for temperature and VSWR, conditional on a
-bench measurement; no current meter was available, so rather than ship an unmeasured number the
-value is the documented default.
+Why 100 mA: RadioLib's 60 mA sits *below* the typical draw at +17, so the protection can trip during
+ordinary transmission. The silicon default leaves the part exactly as protected as an unconfigured one,
+and no margin of the project's own has been measured.
 
 ## Worst-case airtime ceiling
 
@@ -313,8 +306,8 @@ set:
 That merge is what makes the outcome depend on the whole line. `SET SF=7 BW=7.8` passes at roughly
 9 s, while `SET BW=7.8` alone under an SF12 configuration is rejected at roughly 145 s.
 
-Both per-band boot profiles pass the gate: about 9.0 s at 433 (SF12/BW125/CR5, preamble 8) and
-about 2.2 s at 868 (SF11/BW250/CR5, preamble 16).
+The boot profiles pass the gate: about 9.0 s at 433 (SF12/BW125/CR5, preamble 8) and
+about 2.2 s at 868 and 915 (SF11/BW250/CR5, preamble 16).
 
 The 20 s ceiling deliberately sits below the `TimeoutStopSec=30` of the shipped systemd unit, so
 an in-flight packet cannot outlive a stop request. See [Deployment](deployment.md).
@@ -347,7 +340,7 @@ cannot bind sockets this instance is about to delete.
 **Stop bound (SIGTERM, SIGINT, CONF `QUIT`), also during a USB retry.** The stop flag is seen between
 main-loop steps, so a stop waits for the step that runs: in the backoff wait it exits at once; inside
 a re-open it waits for the open and for the re-init with the replay that follows. Measured with the
-test library (`test_ch341_stop`, 1.5.0): 20 ms in the wait; 20–30 ms after a held open returns; a
+test library (`test_ch341_stop`): 20 ms in the wait; 20–30 ms after a held open returns; a
 re-init on a stick whose every transfer fails runs about 10.2 s (RadioLib's chip search) and the exit
 follows its end within 20 ms. The constants on that path: a CH341 transfer 1000 ms, the re-init's
 no-progress deadline `PINEDIO_XFER_MS` 3000 ms, the teardown's deinit `PINEDIO_DRAIN_MS` 3000 ms, the

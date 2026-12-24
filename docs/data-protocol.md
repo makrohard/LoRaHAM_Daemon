@@ -19,14 +19,15 @@ This page is the wire specification for the two payload interfaces of the daemon
 
 Raw DATA sockets are byte streams. They have no line protocol and no length prefix, and **a
 client's `write()` calls do not define RF packet boundaries**: the daemon transmits whatever one
-`read()` returns, split into packets of at most `255` bytes. Two quick writes can arrive together
+`read()` returns, split into packets of at most the [RF payload limit](limits.md#rf-payload-limit): `255`
+bytes, `63` in FSK on an SX127x board. Two quick writes can arrive together
 and go out as one packet; one large write can arrive in pieces. Use the framed sockets when packet
 boundaries matter.
 
 | Action | Behaviour |
 |---|---|
 | Client writes bytes to a DATA socket | The daemon transmits them on the matching band |
-| More than `255` bytes arrive at once | The daemon splits what it read into RF packets of at most `255` bytes |
+| More than that arrives at once | The daemon splits what it read into RF packets of at most that size |
 | RF packet is received | The daemon broadcasts the raw bytes to all connected DATA clients of that band |
 
 ```bash
@@ -41,9 +42,9 @@ echo "FFFFFFFF67452301FFBFC1E80700000028505C33DC22F5051C" \
 
 ## Framed DATA sockets
 
-Framed DATA sockets are opt-in binary stream sockets that preserve RF packet boundaries. They are a second interface, not a replacement: raw DATA clients continue to receive raw RF bytes exactly as before, independently of any framed client on the same band.
+Framed DATA sockets are opt-in binary stream sockets that preserve RF packet boundaries. They are a second interface, not a replacement: raw DATA clients continue to receive raw RF bytes, independently of any framed client on the same band.
 
-Raw DATA sockets carry payload only. Framed DATA sockets carry the payload **plus, on RX, the frame's RSSI and SNR** in the frame header (see the layout below). Status and config broadcasts (`TX=`, `CAD=`, `RSSI=`) go to CONF slots alone and are never written to a DATA or framed DATA socket.
+Raw DATA sockets carry payload only. Framed DATA sockets carry the payload **plus, on RX, the frame's RSSI and SNR** in the frame header (see the layout below). Status and config broadcasts (`TX=`, `CAD=`, `RSSI=`, `RADIO=`) go to CONF slots alone and are never written to a DATA or framed DATA socket.
 
 ## Frame layout
 
@@ -110,7 +111,7 @@ Flag bits:
 
 | Item | Value | Meaning |
 |---|---:|---|
-| RF payload | `255` bytes | Maximum accepted in a `TX_PACKET` and maximum carried inside an `RX_PACKET` |
+| RF payload | `255` bytes | Maximum accepted in a `TX_PACKET` and maximum carried inside an `RX_PACKET`; a `TX_PACKET` above the [radio's own limit](limits.md#rf-payload-limit) answers `INVALID_PACKET` |
 | RX metadata | `4` bytes | `int16` RSSI in c-dBm followed by `int16` SNR in c-dB |
 | Complete `RX_PACKET` frame | `262` bytes | 3-byte header plus 4 metadata bytes plus 255 RF bytes |
 | `TX_RESULT` payload | `4` bytes | Exactly, always |

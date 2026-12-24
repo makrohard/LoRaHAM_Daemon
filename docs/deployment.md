@@ -80,6 +80,9 @@ ExecStart=/usr/local/bin/loraham_daemon --radio %i --hw uputronics-ce0
 
 Use `uputronics-ce1` in the drop-in for the other band.
 
+The unit needs a Pi: it starts only where `/dev/gpiochip0` exists, and the `spi` and `gpio` groups are
+those of Raspberry Pi OS.
+
 ## Sockets on disk
 
 All public sockets live in `/run/loraham`, owned `loraham:loraham` with mode `2750` (setgid, no
@@ -134,11 +137,11 @@ Hardware lock files live under `/run/lock/loraham`, in three classes:
 
 | File | Scope | Held |
 |---|---|---|
-| `instance-433.lock`, `instance-868.lock` | per-band ownership | whole process lifetime |
+| `instance-<band>.lock`, with `--id ID` `instance-ID.lock` | per-instance ownership | whole process lifetime |
 | `gpio<N>.lock` | one per claimed BCM pin | whole process lifetime |
 | `spi0.lock` | the shared SPI bus | one SPI transaction |
 
-All lock files are owner-only `0600`, and a legacy `0660` file is corrected with `fchmod()` on
+All lock files are owner-only `0600`, and a file with another mode is corrected with `fchmod()` on
 open. A `loraham` client user therefore can never hold a hardware lock, block startup, or force a
 runtime SPI timeout: socket access and hardware ownership stay separated even though clients and
 daemon share the group.
@@ -215,29 +218,26 @@ Codes `3` and `4` are not fixed by restarting, so systemd does not restart-spin 
 is deliberately distinct from `4`: a hard, non-`EINTR` `flock` failure on lock or unlock, a bus
 error, a wedged-peer timeout, any transfer attempt without the lock held, **or a GPIO call that
 fails once the radio is operational**, is a controlled fatal that exits `5`, and a restart can
-legitimately clear it. The log line is tagged `[RADIO] FATAL` — it was `[SPI] FATAL`, which sent
-operators looking at the wrong bus when the failure was a GPIO one.
+legitimately clear it. The log line is tagged `[RADIO] FATAL`.
 
 A duplicate same-band start prints
 
 ```
-[LOCK] Band 433 wird bereits von einer anderen Instanz betrieben – beende.
+[LOCK] band 433 is already run by another instance - exiting.
 ```
 
 ## Multi-instance operation
 
-`--radio 433` or `--radio 868` is mandatory and one process drives one band. Two stacked Uputronics
+`--radio` is mandatory and one process drives one band. Two stacked Uputronics
 boards therefore mean two daemon processes, one per band. They share the SPI bus through the
-per-transaction `spi0.lock` and are separated by disjoint GPIO claims. Users of the removed
-`--radio both` run the two template units `loraham-daemon@433` and `loraham-daemon@868` instead,
-with per-unit drop-ins for anything that used to be a band-suffixed flag.
+per-transaction `spi0.lock` and are separated by disjoint GPIO claims.
 
 Pin conflicts are caught by the daemon itself, before any GPIO access including the status-LED
 claim: each process takes one `gpio<N>.lock` per pin it will drive. A pin already held by another
 process fails the boot closed with
 
 ```
-[GPIO] Fehler: GPIO <N> bereits von einem anderen Prozess beansprucht
+[GPIO] error: GPIO <N> already claimed by another process
 ```
 
 and exit `4`. Radio initialisation additionally refuses to start when no pin locks are held, so
@@ -249,17 +249,17 @@ Because the unit is `Type=simple`, systemd reports the service active as soon as
 starts, before the radio is confirmed ready — the sockets are bound before `lora_init()` runs. An
 orchestrator should treat a band as healthy only once it can connect to that band's CONF socket,
 `/run/loraham/loraconf433.sock` or `/run/loraham/loraconf868.sock`, and get a `GET STATUS`
-response. `Type=notify` with `sd_notify` is a possible future enhancement and is intentionally not
-used today.
+response.
 
 ## Running without systemd
 
 Two directories have to be writable by the calling user: the socket directory, and the lock
 directory. Under systemd both are provisioned by tmpfiles.d; started by hand, neither exists, and
-the daemon fails closed with `[LOCK] Fehler: Sperrverzeichnis /run/lock/loraham nicht nutzbar`.
+the daemon fails closed with `[LOCK] error: lock directory /run/lock/loraham unusable: <reason>`.
 
 The lock directory must also not be group- or world-writable — a plain `mkdir` under the usual
-`umask 002` gives `0775` and the daemon refuses it with `gruppen-/weltbeschreibbar (mode=0775)`.
+`umask 002` gives `0775` and the daemon refuses it with
+`[LOCK] error: lock directory <path> is group- or world-writable (mode=0775)`.
 
 ```bash
 mkdir -p ~/loraham-run && chmod 700 ~/loraham-run
@@ -276,9 +276,9 @@ do not give them one each. `--hw` names the board — see [hardware.md](hardware
 `loraham` and is written out here because it is the flag most often wrong.
 
 Without `-d` the process stays in the foreground and prints its traffic on the terminal. With `-d`
-it double-forks and redirects stdout and stderr to `/tmp/lora_daemon.log`, opened `O_CREAT |
+it double-forks and redirects stdout and stderr to `/tmp/lora_daemon.log` (`-<id>.log` with `--id`), opened `O_CREAT |
 O_APPEND | O_NOFOLLOW` with mode `0640`. Under systemd, use neither: `Type=simple` expects the
-foreground model, and the single shared log file is unnecessary behind a supervisor.
+foreground model.
 
 ## Acceptance checks
 

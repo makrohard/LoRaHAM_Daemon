@@ -15,7 +15,6 @@ band starts with. Board wiring and the meaning of the `--hw` presets live in
 - [Boot overrides for TX and CAD](#boot-overrides-for-tx-and-cad)
 - [Startup RF defaults](#startup-rf-defaults)
 - [Argument errors](#argument-errors)
-- [Options removed in version 112](#options-removed-in-version-112)
 
 ## Synopsis
 
@@ -41,7 +40,7 @@ The first invocation owns the 433 MHz radio, the second the 868 MHz radio.
 | `-v`, `--version` | none | — | — |
 | `--debug` | none | — | off |
 | `--radio MODE` | required | `433`, `868`, `915` (`915`: `pinedio-usb-1262` and `meshstick-1262` only) | none — must be given |
-| `--hw PRESET` | required | `loraham`, `uputronics-ce0`, `uputronics-ce1`, `waveshare-sx1262`, `meshstick-1262` | `loraham` |
+| `--hw PRESET` | required | `loraham`, `uputronics-ce0`, `uputronics-ce1`, `waveshare-sx1262`, `meshstick-1262`, `pinedio-usb-1262`, `ch341-rfm98pw-433` | `loraham` |
 | `--radio-error MODE` | required | `retry`, `exit`; `retry` on USB stick presets only | `retry` on a USB stick preset, `exit` on an SPI board |
 | `--tx-mode MODE` | required | `direct`, `managed` | `managed` |
 | `--cad-monitor VAL` | required | `on`, `off` | `off` |
@@ -51,25 +50,24 @@ The first invocation owns the 433 MHz radio, the second the 868 MHz radio.
 | `--id ID` | required | 1–16 of `a-z 0-9 -`, first a letter | none (band names) |
 | `--usb-serial S` | required | 1–8 printable characters, no space; USB stick presets only | none (the only stick, or the one stick without a serial) |
 | `--usb-port P` | required | `<bus>-<port>[.<port>...]` (numbers of 1–3 digits, at most 7 ports); USB stick presets only; not with `--usb-serial` | none |
+| `--rflog VAL` | required | `on`, `off`; `on` needs `--rflog-path` | `off` |
+| `--rflog-path PATH` | required | absolute path of the [RF log](../loraham_daemon/README.md#run) | none |
 | `-h`, `--help` | none | — | — |
 
 `-v` / `--version` prints the version and exits with success. `-h` / `--help` prints the usage
-text — options, defaults and the socket paths of both bands — and exits with success. The version
+text (all options but the two `--rflog` ones, defaults, the socket paths of every band) and exits with success. The version
 string comes from `daemon_version.h` alone, which is also what the daemon prints at startup:
 
 ```
 $ ./loraham_daemon --version
-loraham_daemon 0.9.0
+loraham_daemon 1.8.0
 
 $ ./loraham_daemon --radio 433
-[Daemon] loraham_daemon 0.9.0
+[Daemon] loraham_daemon 1.8.0
 ```
 
-`--radio-error`, `--tx-mode` and `--cad-monitor` compare case-insensitively. `--radio` and `--hw` match exactly, so
+`--radio-error`, `--tx-mode`, `--cad-monitor` and `--rflog` compare case-insensitively. `--radio` and `--hw` match exactly, so
 `--hw LORAHAM` is rejected with the list of known presets. What each `--hw` preset wires up is in [hardware.md](hardware.md).
-
-`--cad-rssi` is a supported boot option and is listed by `--help`, though it went undocumented for
-a long time.
 
 `--radio-error` decides what a radio I/O error after the start does. `retry`: where the daemon can
 recover in-process; today the USB stick. An I/O error with the stick still present, or a failed
@@ -78,8 +76,7 @@ every 30 min, forever; the step returns to 1 s after 10 min of `RADIO=READY`) in
 Meanwhile `RADIO=UNPLUGGED`: TX and `SET` are refused, every socket stays open. A replug (a USB
 event) re-opens at once. The log has one line per fault and per attempt, and `<stick> back after N
 attempts: RADIO=READY`. If the USB library refuses to close the stick, nothing is opened again and
-every attempt line says `the library kept the old handle: restart the daemon`. `exit`: exit `5`, as
-1.4.x. The SPI boards always exit `5`; an explicit `retry` there is a usage error. `GET STATUS`
+every attempt line says `the library kept the old handle: restart the daemon`. `exit`: exit `5`. The SPI boards always exit `5`; an explicit `retry` there is a usage error. `GET STATUS`
 shows the mode as `RADIOERR=` and the faults as `USBFAULT=`
 ([conf-protocol.md](conf-protocol.md#get-status)). A USB stick without libusb hotplug runs `exit`; its startup note says so when `retry` was given.
 
@@ -113,8 +110,8 @@ Without `-d` the daemon stays in the foreground and writes to the terminal.
 
 `-d` / `--daemon` puts it into the background: double `fork()` with `setsid()` between them,
 `umask(007)`, `chdir("/")`, `stdin` from `/dev/null`, and `stdout` plus `stderr` redirected to the
-single file `/tmp/lora_daemon.log`. That file is not per band — two backgrounded processes share
-it. Under a supervisor such as systemd the flag is unnecessary: the service manager already
+single file `/tmp/lora_daemon.log` (with `--id ID`: `/tmp/lora_daemon-ID.log`). Without `--id` that
+file is not per band — two backgrounded processes share it. Under a supervisor such as systemd the flag is unnecessary: the service manager already
 detaches the process and captures its output.
 
 `--debug` raises the log level from the default normal level to debug. Without it, debug lines are
@@ -122,10 +119,9 @@ suppressed in both foreground and background mode.
 
 ## Boot overrides for TX and CAD
 
-The three boot options below set the starting state of the one band selected by `--radio`. Each is
-applied to the radio controller after I/O init, and `CONF` can still change the same settings
-afterwards at runtime. The fourth, `--high-power`, is different in kind: it is a permission, fixed
-for the life of the process, that no `CONF` command can grant or revoke.
+`--tx-mode`, `--cad-monitor` and `--cad-rssi` set the starting state of the one band selected by
+`--radio`; `CONF` can change the same settings afterwards at runtime. The other options below are
+fixed for the life of the process: no `CONF` command can grant or revoke `--high-power`.
 
 | Option | Sets | Notes |
 | --- | --- | --- |
@@ -185,31 +181,30 @@ under `--high-power` runs without a notice:
 
 ## Startup RF defaults
 
-Both bands come up in LoRa mode. These values are applied inside the driver during startup, before
+Every band comes up in LoRa mode. These values are applied inside the driver during startup, before
 any `CONF` client connects.
 
-| Setting | `--radio 433` | `--radio 868` |
-| --- | --- | --- |
-| Mode | `LORA` | `LORA` |
-| `FREQ` | `433.900` MHz | `869.525` MHz |
-| `SF` | `12` | `11` |
-| `BW` | `125` kHz | `250` kHz |
-| `CR` | `5` | `5` |
-| `CRC` | on | on |
-| `PREAMBLE` | `8` | `16` |
-| `SYNC` | `0x12` | `0x2B` |
-| `LDRO` | forced `1` | `AUTO` |
-| `POWER` | `10` dBm | `10` dBm |
+| Setting | `--radio 433` | `--radio 868` | `--radio 915` |
+| --- | --- | --- | --- |
+| `FREQ` | `433.900` MHz | `869.525` MHz | `906.875` MHz |
+| `SF` | `12` | `11` | `11` |
+| `BW` | `125` kHz | `250` kHz | `250` kHz |
+| `CR` | `5` | `5` | `5` |
+| `CRC` | on | on | on |
+| `PREAMBLE` | `8` | `16` | `16` |
+| `SYNC` | `0x12` | `0x2B` | `0x2B` |
+| `LDRO` | forced `1` | `AUTO` | `AUTO` |
+| `POWER` | `10` dBm | `10` dBm | `10` dBm |
 
-The 433 band calls `autoLDRO()` and then `forceLDRO(1)`; the 868 band calls `autoLDRO()` only, so
-the chip decides. The parameter names and their runtime ranges are in
+`AUTO` sets LDRO from `SF` and `BW`. The parameter names and their runtime ranges are in
 [conf-protocol.md](conf-protocol.md).
 
 ## Argument errors
 
-Every rejected option prints a reason, then the usage text, then exits non-zero.
+Every rejected option prints a reason, then the usage text (not for the two `--rflog` options), then
+exits non-zero.
 
-`--hw meshstick-1262` refuses to start without its library, or when it cannot open the stick it
+A USB stick preset refuses to start without its library, or when it cannot open the stick it
 should (no stick, a serial not attached or not unique, two sticks without a serial, no permission,
 sticks still arriving 2 s into the selection).
 It prints `[CH341] refused: <reason> (exit 4).` without the usage text, and exits `4`. The reasons
@@ -244,17 +239,8 @@ refuses every preset but the USB sticks the same way, before any lock, socket or
 | Bad `--id` | `invalid --id (1-16 of a-z 0-9 -, starting with a letter): <value>` |
 | Bad `--usb-serial`, or `--usb-serial` / `--usb-port` without a USB stick preset | `invalid --usb-serial (1-8 printable characters, no space; pine64 compares the first 8): <value>` / `--usb-serial / --usb-port are only for a USB stick preset (meshstick-1262, pinedio-usb-1262, ch341-rfm98pw-433)` |
 | Bad `--usb-port`, or both `--usb-serial` and `--usb-port` | `invalid --usb-port (<bus>-<port>[.<port>...], e.g. 1-1.2): <value>` / `--usb-serial and --usb-port exclude each other` |
-| Any non-option argument | `Unbekanntes Argument: <arg>` |
+| Any non-option argument | `unknown argument: <arg>` |
+| Bad `--rflog` value | `invalid RF log switch (on\|off): <value>` |
+| Bad `--rflog-path` value | `invalid RF log path (an absolute path is required): <value>` |
+| `--rflog on` without a path, or a path that cannot be opened | `--rflog on needs --rflog-path <absolute path>` / `cannot open RF log <path>: <reason>` |
 | `--radio` missing | `missing option: --radio (433, 868 or 915)` |
-
-## Options removed in version 112
-
-The single-process dual-band mode is gone: `--radio both` is no longer accepted, only `433` and
-`868`. The band-suffixed boot options were removed with it. Each maps to the plain option in the
-process that owns that band:
-
-| Removed | Replacement |
-| --- | --- |
-| `--tx-mode-433`, `--tx-mode-868` | `--tx-mode` |
-| `--cad-monitor-433`, `--cad-monitor-868` | `--cad-monitor` |
-| `--cad-rssi-433`, `--cad-rssi-868` | `--cad-rssi` |

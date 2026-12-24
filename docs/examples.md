@@ -5,7 +5,7 @@ the shortest programs that do something real, meant to be pasted, run and change
 set is in [conf-protocol.md](conf-protocol.md) and the frame layout in
 [data-protocol.md](data-protocol.md).
 
-The daemon must be running. Everything below assumes 433; swap `433` for `868` for the other band.
+The daemon must be running. Everything below assumes 433; swap `433` for another band.
 
 ## Contents
 
@@ -39,20 +39,21 @@ printf 'GET CHANNEL\n' | socat - UNIX-CONNECT:/run/loraham/loraconf433.sock
 ```text
 STATUS RADIO=READY TX=0 CAD=0 GETRSSI=0 TXRESULT=0 TXMODE=MANAGED TXQUEUE=1 TXQ=0 TXQDROP=0
 TXQREJECT=0 TXQSTALE=0 TXQRESULTDROP=0 TXQDONE=0 TXQLAST=NONE TXQSEQ=0 CADWAIT=1500 CADIDLE=250
-CADPOLL=50 CADTXAFTERTIMEOUT=0 CADMONITOR=0 CADRSSI=-90 RXREADY=1
+CADPOLL=50 CADTXAFTERTIMEOUT=0 CADMONITOR=0 CADRSSI=-90 RXREADY=1 …
 
 CHANNEL RADIO=READY BUSY=0 CAD=1 CADSCAN=1 CADSTATE=FREE RSSI=-164.00 PACKETRSSI=-164.00
 LIVERSSI=-81.00 MODE=LORA TXMODE=MANAGED
 ```
 
-(One line each; wrapped here to fit.) That capture is from a board on the `uputronics-ce0` preset.
+(One line each; wrapped here to fit, and `STATUS` has [more fields](conf-protocol.md#get-status).) That capture is from a board on the `uputronics-ce0` preset.
 `CADSCAN=1` because the SX127x driver polls the latched CAD bits in `RegIrqFlags` and needs no
 DIO1, which this board does not route. Note the pairing worth understanding: `LIVERSSI=-81.00` is a
 noisy channel — above the default `CADRSSI=-90` busy threshold — yet `CADSTATE=FREE`, because the
 scan found no LoRa preamble. An RSSI threshold alone would have called that channel busy.
 
-`GET CHANNEL` is the interesting one to poll while you move an antenna around — `LIVERSSI` follows
-the noise floor.
+To watch the noise floor while you move an antenna around, poll `GET CHANNEL NOSCAN` and read
+`LIVERSSI`. Do not poll `GET CHANNEL`: its scan
+[destroys a frame that is arriving](conf-protocol.md#which-queries-cost-the-radio).
 
 Setting something works the same way and answers `OK`:
 
@@ -266,11 +267,11 @@ With `SET TXRESULT=1` already sent on the CONF socket:
 TX_RESULT seq=8 status=OK flags=0x01
 ```
 
-Node is not on the Raspberry Pi image; install it if you want this one.
+Install Node if you want this one.
 
 ## Where to go next
 
-- Poll `GET CHANNEL` in a loop and plot `LIVERSSI` — a two-line spectrum monitor.
+- Poll `GET CHANNEL NOSCAN` in a loop and plot `LIVERSSI` — a two-line spectrum monitor.
 - Set `SET GETRSSI=1` and read the stream the CONF socket then pushes at about 10 Hz.
 - Open the framed socket and the CONF socket at once: transmit, and watch `TX=1` and `TX=0` arrive
   on CONF around your own transmission.

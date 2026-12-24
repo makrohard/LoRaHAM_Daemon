@@ -28,15 +28,8 @@ Prerequisites and the pinned RadioLib checkout: [`docs/hardware.md`](docs/hardwa
 CI runs five jobs on every push — `normal`, `strict`, `asan-ubsan`, `tsan` and `no-lgpio` (the daemon
 built and run on a host without lgpio) — and all five must be green before anything reaches `main`.
 
-Two things about running the suite off a Pi:
-
-- Tests that drive a live daemon check for `/dev/spidev0.*` first and report `SKIP` where there is
-  none. That is a check for the precondition, not for a daemon that failed: on a machine with an
-  SPI device they run for real, and a daemon that does not come up is still a `FAIL`.
-- Clear leftover sockets before a local run, or the socket-lifecycle tests report files that a
-  previous run left behind:
-
-      rm -f /tmp/lora*.sock /tmp/loraconf*.sock
+Off a Pi, the tests that need a radio report `SKIP`:
+[which, and why](loraham_daemon/tests/README.md#radio-hardware).
 
 ## Commits
 
@@ -57,8 +50,7 @@ short — what the daemon is, and the path from clone to running daemon.
 [`archive/README.md`](archive/README.md) the single-file daemons.
 
 Each fact has one home. If a page needs something another page owns, link to it rather than
-restating it — the root README carried both languages and a copy of half the protocol
-documentation, and the copies drifted.
+restating it.
 
 The one deliberate exception is [`archive/README.md`](archive/README.md). Someone building an
 archived daemon should not have to assemble the instructions from four pages, so that one repeats

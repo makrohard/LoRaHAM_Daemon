@@ -1,12 +1,12 @@
 # LoRaHAM_Daemon
 
-`loraham_daemon` is a device driver for SPI-attached LoRa radios. It was written for the
-LoRaHAM_Pi HAT and the LoRaHAM Cartridge on a Raspberry Pi, which is what it is tested on, but it
-drives any SX127x or SX126x wired directly to the SPI bus. It reaches the chip through RadioLib and
-exposes it to applications on local UNIX sockets: raw DATA streams, packet-boundary-preserving
-framed DATA, and a CONF socket for runtime radio configuration.
+`loraham_daemon` is a device driver for LoRa radios with an SX1276, SX1278 or SX1262 chip, wired to
+the SPI bus of a Raspberry Pi or behind a USB-to-SPI bridge ([boards](../docs/hardware.md)). It
+reaches the chip through RadioLib and exposes it to applications on local UNIX sockets: raw DATA
+streams, packet-boundary-preserving framed DATA, and a CONF socket for runtime radio configuration.
 
-Each process owns exactly one radio, selected with the mandatory `--radio 433` or `--radio 868`.
+Each process owns exactly one radio, selected with the mandatory `--radio 433`, `--radio 868` or
+`--radio 915`.
 Dual-band operation runs two processes. Keeping radio access in one place is the point: chat,
 the MeshCom bridge and any custom client integrate through the sockets instead of
 touching SPI or RadioLib themselves.
@@ -69,7 +69,7 @@ foreground and it prints live RX, TX and debug output.
 frame received (with RSSI/SNR) or transmitted (with its outcome), raw payload as hex and ASCII,
 UTC timestamps. The file is capped at 5 MB — the tail moves to `<path>.1` by copy-truncate, so
 the inode never changes and an external truncate is safe. The path must be absolute; `on`
-without a path refuses to start. LoRaHAM Pi Control passes one file per band.
+without a path refuses to start.
 
 For the real deployment — systemd units, sockets under `/run/loraham`, the `loraham` system user
 and the lock directories — see [`../docs/deployment.md`](../docs/deployment.md).
@@ -85,6 +85,6 @@ and the lock directories — see [`../docs/deployment.md`](../docs/deployment.md
 | [`../docs/data-protocol.md`](../docs/data-protocol.md) | Raw and framed DATA wire formats |
 | [`../docs/limits.md`](../docs/limits.md) | Limits, timing, TX and CAD behaviour |
 | [`../docs/architecture.md`](../docs/architecture.md) | Module map and runtime design |
-| [`../docs/examples.md`](../docs/examples.md) | Short programs that talk to the daemon, in shell, Python and C |
+| [`../docs/examples.md`](../docs/examples.md) | Short programs that talk to the daemon, in shell, Python, C and JavaScript |
 | [`CHANGELOG.md`](CHANGELOG.md) | What changed between versions |
 | [`../clients/README.md`](../clients/README.md) | The programs that talk to these sockets |

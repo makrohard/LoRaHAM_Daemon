@@ -49,7 +49,7 @@ EXIT
 ```
 
 `SET KEY=VALUE ...` carries one or more space-separated tokens for the radio
-parameters in [CONFIG parameters](#config-parameters). The nine reserved
+parameters in [CONFIG parameters](#config-parameters). The twelve reserved
 `SET` forms above are runtime setters that do not touch the radio; they are
 matched as exact literals and are described in [Runtime setters](#runtime-setters).
 `GET STATUS`, `GET RADIO`, `GET STATS`, `GET CHANNEL` and `GET CHANNEL NOSCAN` are the only
@@ -68,8 +68,7 @@ socket can lose it, and the exit never waits for it. Added in 1.5.0.
 
 Any other line that is not a `SET` (by the parser: the line starts with `SET` and a space, or is
 `SET`) answers `ERR UNKNOWN` at once, in every radio state, before the radio is locked: an unknown
-command never waits for a transmission. Since 1.5.0; before, it waited for the radio and answered
-`ERR RADIO_NOT_READY` while the radio was not ready.
+command never waits for a transmission. Since 1.5.0.
 
 ## Line framing and parsing
 
@@ -98,25 +97,22 @@ logged as ignored and the rest of the command still applies.
 | Key | Mode | Default | Accepted values |
 |---|---|---|---|
 | `MODE` | global | `LORA` | exactly `LORA` or `FSK`; anything else is rejected as `unknown mode` |
-| `FREQ` | LORA/FSK | 433: `433.900`, 868: `869.525` | strict number in MHz inside the band policy — `430.0`–`440.0` in a 433 process, `863.0`–`870.0` in an 868 process; an off-band value is rejected with the reason `off-band frequency (band policy)` |
+| `FREQ` | LORA/FSK | 433: `433.900`, 868: `869.525`, 915: `906.875` | strict number in MHz inside the [band policy](limits.md#accepted-parameter-ranges); an off-band value is rejected with the reason `off-band frequency (band policy)` |
 | `POWER` | LORA/FSK | `10` | integer, per chip family: `2` to `17` dBm on SX127x — plus exactly `20` when the process was started with `--high-power` — and `0` to `20` dBm on SX126x — plus `21` and `22` on `meshstick-1262` with `--high-power` (see `limits.md`) |
 | `GETRSSI` | global | `0` | exactly `0` or `1` |
-| `PREAMBLE` | LORA/FSK | 433: `8`, 868: `16` | LoRa: integer `6` to `512`; FSK: integer `0` to `2048`; the airtime gate applies on top |
-| `SYNC` | LORA/FSK | 433: `0x12`, 868: `0x2B` | LoRa: `0x00`–`0xFF` or decimal `0`–`255`; FSK: one or two bytes up to `0xFFFF`, no zero byte |
-| `SF` | LORA | 433: `12`, 868: `11` | integer `7` to `12` |
-| `BW` | LORA | 433: `125`, 868: `250` | exactly `7.8`, `10.4`, `15.6`, `20.8`, `31.25`, `41.7`, `62.5`, `125`, `250`, `500` kHz |
+| `PREAMBLE` | LORA/FSK | 433: `8`, 868/915: `16` | LoRa: integer `6` to `512`; FSK: integer `0` to `2048`; the airtime gate applies on top |
+| `SYNC` | LORA/FSK | 433: `0x12`, 868/915: `0x2B` | LoRa: `0x00`–`0xFF` or decimal `0`–`255`; FSK: one or two bytes up to `0xFFFF`, no zero byte |
+| `SF` | LORA | 433: `12`, 868/915: `11` | integer `7` to `12` |
+| `BW` | LORA | 433: `125`, 868/915: `250` | exactly `7.8`, `10.4`, `15.6`, `20.8`, `31.25`, `41.7`, `62.5`, `125`, `250`, `500` kHz |
 | `CR` | LORA | `5` | integer `5` to `8` (`4/5` to `4/8`) |
-| `CRC` | LORA | `1` on both bands | exactly `0` or `1` |
-| `LDRO` | LORA | 433: forced `1`, 868: `AUTO` | exactly `AUTO`, `auto`, `0` or `1` |
+| `CRC` | LORA | `1` | exactly `0` or `1` |
+| `LDRO` | LORA | 433: forced `1`, 868/915: `AUTO` | exactly `AUTO`, `auto`, `0` or `1` |
 | `BR` | FSK | see [Chip-family differences](#chip-family-differences) | strict number `0.5` to `300.0` kbps |
 | `FREQDEV` | FSK | see [Chip-family differences](#chip-family-differences) | strict number `>0` to `200.0` kHz; SX1262 additionally requires `0.6` kHz or more |
 | `RXBW` | FSK | see [Chip-family differences](#chip-family-differences) | a value from the active chip family's raster — the two rasters differ, see below |
 | `OOK` | FSK | RadioLib default | SX127x: exactly `0` or `1`; SX1262: every `OOK` key is rejected |
 | `SHAPING` | FSK | RadioLib default | exactly `off`, `none`, `0.0`, `0.3`, `0.5`, `0.7`, `1.0`, case-insensitive |
 | `ENCODING` | FSK | RadioLib default | SX127x: `0`, `1`, `2`; SX1262: only `0` and `2` |
-
-The 868 boot default `LDRO=AUTO` is the descriptor field `ldro = -1`; the 433 default `1` forces
-LDRO on regardless of the configuration.
 
 `AUTO` is not only a flag. RadioLib's `autoLDRO()` sets an internal flag and writes no register,
 and RadioLib writes only on a cache difference — so on a board without a RESET line (Uputronics)
@@ -178,7 +174,7 @@ they answer the same way whether or not the radio is ready.
 | `SET TXMODE=MANAGED\|DIRECT` | `MANAGED`, `DIRECT` | `MANAGED` | Select the per-band TX mode |
 | `SET TXQUEUE=0\|1` | `0`, `1` | `1` | `1` routes DATA TX through the per-band bounded async TX queue; `0` keeps the direct DATA TX path |
 | `SET CADMONITOR=0\|1` | `0`, `1` | `0` | Per-band opt-in for the smoothed RSSI-based `CAD=0/1` broadcast. Disabling also clears the free-streak counter and the published CAD latch |
-| `SET CADRSSI=<dbm>` | integer `-130` to `0` | `-90` | Per-band busy threshold for the RSSI-based CAD indicator, i.e. the passive `CAD=0/1` monitor. It is **not** the Uputronics listen-before-talk substitute any more: since the SX127x driver polls `RegIrqFlags` for the CAD verdict, every preset has trustworthy active CAD and `CADSCAN=1`. The threshold would only gate MANAGED TX on a profile that declared no trustworthy active CAD, of which there is currently none |
+| `SET CADRSSI=<dbm>` | integer `-130` to `0` | `-90` | Per-band busy threshold for the RSSI-based CAD indicator, i.e. the passive `CAD=0/1` monitor. It does not gate `MANAGED` TX: every preset has active CAD ([limits](limits.md#cad-probes)) |
 | `SET CADWAIT=<ms>` | `50` to `5000` | `1500` | CAD wait timeout |
 | `SET CADIDLE=<ms>` | `0` to `2000` | `250` | Stable-idle window |
 | `SET CADPOLL=<ms>` | `10` to `500` | `50` | CAD poll interval |
@@ -247,7 +243,7 @@ STATUS RADIO=READY TX=0 CAD=0 GETRSSI=0 TXRESULT=0 TXMODE=MANAGED TXQUEUE=1 TXQ=
 
 | Field | Meaning |
 |---|---|
-| `RADIO` | `READY`, `FAILED`, `UNINITIALIZED` or (Meshstick only, 1.3.0) `UNPLUGGED`: the USB stick was lost after READY. Until a 500 ms grace has passed (it decides on the next main-loop pass after it) the daemon is still deciding whether it was unplugged (it then waits for it, every socket stays) or an I/O fault with the stick present (it then exits `5`); the log names which. Treat any value other than `READY` as not ready |
+| `RADIO` | `READY`, `FAILED`, `UNINITIALIZED` or (USB stick presets, since 1.3.0) `UNPLUGGED`: the USB stick was lost after READY. Until a 500 ms grace has passed (it decides on the next main-loop pass after it) the daemon is still deciding whether it was unplugged (it then waits for it, every socket stays) or an I/O fault with the stick present (it then re-opens the stick, or exits `5`: [`--radio-error`](cli.md#options)); the log names which. Treat any value other than `READY` as not ready |
 | `TX` | `1` while a local transmit is in flight |
 | `CAD` | The published CAD broadcast latch. It reflects monitoring activity only — a transient TX or an on-demand CAD probe does not change it |
 | `GETRSSI` | Live-RSSI stream active |
@@ -262,17 +258,20 @@ STATUS RADIO=READY TX=0 CAD=0 GETRSSI=0 TXRESULT=0 TXMODE=MANAGED TXQUEUE=1 TXQ=
 | `TXQSEQ` | Sequence number of the last queued TX |
 | `CADWAIT`, `CADIDLE`, `CADPOLL`, `CADTXAFTERTIMEOUT`, `CADMONITOR` | The current CAD policy |
 | `CADRSSI` | The busy threshold, printed integer-rounded (`%.0f`), not as a float |
-| `CADSYM`, `CADPEAK`, `CADMIN` | SX126x: the CAD parameters the next scan uses, resolved at the SF and bandwidth the driver applied (`CADSYM` as a symbol count); `AUTO` = left to RadioLib's own default (the daemon does not compute it). `-` on SX127x, in FSK and without a radio. Added in 1.6.2 at the end of the line |
+| `CADSYM`, `CADPEAK`, `CADMIN` | SX126x: the CAD parameters the next scan uses, resolved at the SF and bandwidth the driver applied (`CADSYM` as a symbol count); `AUTO` = left to RadioLib's own default (the daemon does not compute it). `-` on SX127x, in FSK and without a radio. Added in 1.6.2 |
 | `RXREADY` | `0` while a failed RX re-arm is being retried. `RADIO=READY RXREADY=0` means the daemon is temporarily deaf; persistent re-arm failure escalates the radio to `RADIO=FAILED` |
 | `HIGHPOWER` | The raw `--high-power` boot flag of this process, `0` or `1`. It reports the permission, not the selected power (that is `POWER`, below), and it is `1` on an SX1262 started with the flag even where the flag does nothing (every SX1262 preset but `meshstick-1262`) — combine it with `CHIPFAMILY` |
-| `CHIPFAMILY` | The running process's resolved chip family, `SX127x` or `SX1262`. Added so a controller reads the family off the daemon instead of trusting a hardware setup that may have been saved after the process started. Both fields are additive at the end of the line; a reader that does not find them is talking to an older daemon and must treat them as unknown, not as `0` |
-| `OCP` | The PA over-current limit in mA the driver writes at every power level: `--ocp`, or the default `100` (every chip, since 1.3.1; 1.3.0 used `140` on SX1262); `0` = protection off (SX127x only). Added in 1.3.0 at the end of the line; a reader that does not find it is talking to an older daemon and must treat it as unknown |
-| `USBWAIT` | Meshstick only: the USB port (`<bus>-<port>[.<port>…]`) the daemon of the one stick without a serial waits on while `RADIO=UNPLUGGED` — whether the stick is gone or plugged in but held by another program; `-` otherwise. Added in 1.3.0 |
-| `BOUND` | USB stick presets only: the open stick, `<serial>@<port>` — `<serial>` its first 8 serial characters, `-` for a stick without a serial, `?` for one whose serial cannot be read; `<port>` its USB port path `<bus>-<port>[.<port>…]`; `-` unless `RADIO=READY` (and on every other preset). Bytes outside `!`..`~`, `%` and `@` are written as `%XX`. A controller compares it with the stick it expects. Added in 1.3.0 as `serial:<8>` or `port:<path>`; both parts since 1.4.0 |
+| `CHIPFAMILY` | The running process's resolved chip family, `SX127x` or `SX1262` |
+| `OCP` | The PA over-current limit in mA the driver writes at every power level: `--ocp`, or the default `100` (every chip); `0` = protection off (SX127x only). Added in 1.3.0 |
+| `USBWAIT` | USB stick presets only: the USB port (`<bus>-<port>[.<port>…]`) the daemon of a stick without a serial, or one started with `--usb-port`, waits on while `RADIO=UNPLUGGED` — whether the stick is gone or plugged in but held by another program; `-` otherwise. Added in 1.3.0 |
+| `BOUND` | USB stick presets only: the open stick, `<serial>@<port>` — `<serial>` its first 8 serial characters, `-` for a stick without a serial, `?` for one whose serial cannot be read; `<port>` its USB port path `<bus>-<port>[.<port>…]`; `-` unless `RADIO=READY` (and on every other preset). Bytes outside `!`..`~`, `%` and `@` are written as `%XX`. A controller compares it with the stick it expects. This form since 1.4.0 |
 | `ID` | The `--id` of this process, `-` without one. Added in 1.3.0 |
 | `RADIOERR` | The running `--radio-error` mode, `retry` or `exit` ([cli.md](cli.md#options)). Added in 1.5.0 |
 | `USBFAULT` | USB stick presets: the I/O errors with the stick present since start (each one retried in `retry` mode); it stays after the recovery. `-` on an SPI board. While it rises with `RADIO=UNPLUGGED` and `lsusb` still lists the stick, the stick is wedged, not unplugged. Added in 1.5.0 |
-| `FREQ`, `SF`, `POWER` | The values the CONF apply path last applied (`SET`), as numbers in the `SET` grammar: `FREQ` in MHz with one to six decimals (`869.525`, `868.0`), `SF` and `POWER` (dBm) as integers. `-` when the key has not been set since boot or the last `MODE` switch: the band default is in effect (see the key table above). What the daemon applied, not a read-back from the chip. Kept while `RADIO=UNPLUGGED` and replayed on the stick's return. Added in 1.3.0; the last three fields |
+| `FREQ`, `SF`, `POWER` | The values the CONF apply path last applied (`SET`), as numbers in the `SET` grammar: `FREQ` in MHz with one to six decimals (`869.525`, `868.0`), `SF` and `POWER` (dBm) as integers. `-` when the key has not been set since boot or the last `MODE` switch: the band default is in effect (see the key table above). What the daemon applied, not a read-back from the chip. Kept while `RADIO=UNPLUGGED` and replayed on the stick's return. Added in 1.3.0 |
+
+New fields go to the end of the line. A field a reader does not find means an older daemon: treat it as
+unknown, not as `0`.
 
 ### `GET STATS`
 
@@ -298,7 +297,7 @@ CHANNEL RADIO= BUSY= CAD= CADSCAN= CADSTATE= RSSI= PACKETRSSI= LIVERSSI= MODE= T
 `CADSTATE`, `PACKETRSSI` and `LIVERSSI` are the explicit fields. `MODE` is the
 current modem mode, `TXMODE` the current TX mode.
 
-`CADSTATE` reports `FREE`, `BUSY`, `UNAVAILABLE` or `PENDING`. Three cases answer
+`CADSTATE` reports `FREE`, `BUSY`, `UNAVAILABLE` or `PENDING`. These cases answer
 without running a scan:
 
 | Situation | Answer |
@@ -351,7 +350,7 @@ a settings read-back.
   the pending-packet case above.
 
 `RSSI`, `PACKETRSSI`, `LIVERSSI`, `MODE` and `TXMODE` are reported as usual — the three RSSI fields
-all carry the live reading here, exactly as the pending-packet answer has always reported them.
+all carry the live reading here, as in the pending-packet answer.
 
 The live read is gated on `tx_busy` and taken with a *try*-lock, so this command **never blocks on
 a transmission**: while the TX worker owns the radio it answers immediately with the `-200`
@@ -520,11 +519,10 @@ echo "SET MODE=FSK FREQ=433.920 BR=1.2 RXBW=6.3 OOK=1 POWER=10" \
   | socat - UNIX-CONNECT:/run/loraham/loraconf433.sock
 ```
 
-RSSI stream:
+RSSI stream for ten seconds (it needs the connection open, and stops when the last CONF client is gone):
 
 ```bash
-echo "SET GETRSSI=1" | socat - UNIX-CONNECT:/run/loraham/loraconf433.sock
-echo "SET GETRSSI=0" | socat - UNIX-CONNECT:/run/loraham/loraconf433.sock
+(echo "SET GETRSSI=1"; sleep 10) | socat - UNIX-CONNECT:/run/loraham/loraconf433.sock
 ```
 
 Queries:

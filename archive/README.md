@@ -8,7 +8,7 @@ everything needed to build and run them is on this page.
 | [`loradaemon_320_106.cpp`](loradaemon_320_106.cpp) | single-file daemon, both bands in one process |
 | [`loradaemon_320_108a.cpp`](loradaemon_320_108a.cpp) | the later of the two; adds the FSK/OOK and RSSI-streaming examples documented in its header, and broadcasts `TX=1` / `TX=0` to connected CONF clients around each transmission |
 
-The archived sources are preserved as they are upstream. Use this page for the current tested build
+The archived sources are preserved as they are upstream. Use this page for the current build
 commands; the historical comments inside the files are kept unchanged, and one of them in
 `loradaemon_320_108a.cpp` still names a much older source file in its long compile line.
 
@@ -46,7 +46,7 @@ The wiring is fixed in the source — the original LoRaHAM_Pi dual-module pinout
 
 Every command on this page is run from that directory.
 
-## Prerequisites on the Raspberry Pi image
+## Prerequisites on the Raspberry Pi
 
     sudo apt update
     sudo apt install g++ make cmake build-essential -y
@@ -55,24 +55,18 @@ Every command on this page is run from that directory.
 
 ## RadioLib
 
-These sources include `<RadioLib.h>` and `hal/RPi/PiHal.h` from a RadioLib checkout:
+These sources include `<RadioLib.h>` and `hal/RPi/PiHal.h` from a RadioLib checkout. They need an older
+revision than the current daemon and do not compile against the one that daemon pins, so give them a
+checkout of their own:
 
-    git clone https://github.com/jgromes/RadioLib ~/RadioLib
+    git clone https://github.com/jgromes/RadioLib ~/RadioLib-archive
+    git -C ~/RadioLib-archive checkout 187ef24791c3d844939b2be13a68bd890bd04e4c
 
-    cd ~/RadioLib
-    mkdir build/
-    cd build
-    cmake ..
-    make
+    cmake -S ~/RadioLib-archive -B ~/RadioLib-archive/build
+    cmake --build ~/RadioLib-archive/build
 
-`sudo make install` also works and is what the original instructions used, but it is not required:
-the compile lines below name the checkout's include paths and its `build/libRadioLib.a` directly.
-
-**Known-good revisions.** Both files were compile-checked with GCC 15.3.1 against
-`187ef24791c3d844939b2be13a68bd890bd04e4c` (`7.7.1-57-g187ef2479`), which is the revision this
-repository pins for the current daemon in [`../.github/ci/radiolib.lock`](../.github/ci/radiolib.lock),
-and against `13b7c7cf84b191006da20f82bdb386f2efc96334` (`7.6.0-67-g13b7c7cf8`). Either works, so one
-checkout serves both trees. Other revisions may work; these two have been checked.
+No `sudo make install` is needed: the compile lines below name the checkout's include paths and its
+`build/libRadioLib.a` directly. Both files are compile-checked against that revision.
 
 ## Raspberry Pi hardware interface
 
@@ -87,27 +81,23 @@ Both take effect on the next boot.
 
 ## Compile
 
-Short form, as it stands in each file's header (substitute `320_106` for the other one):
+Short form (substitute `320_106` for the other one):
 
     g++ -o loraham_daemon loradaemon_320_108a.cpp \
-        -I$HOME/RadioLib/src \
-        -I$HOME/RadioLib/src/modules \
-        -I$HOME/RadioLib/src/protocols/PhysicalLayer \
-        $HOME/RadioLib/build/libRadioLib.a -llgpio
+        -I$HOME/RadioLib-archive/src \
+        -I$HOME/RadioLib-archive/src/modules \
+        -I$HOME/RadioLib-archive/src/protocols/PhysicalLayer \
+        $HOME/RadioLib-archive/build/libRadioLib.a -llgpio
 
 Long form, with an explicit standard and optimisation:
 
     g++ -std=c++11 -O2 -o loraham_daemon loradaemon_320_108a.cpp \
-        -I$HOME/RadioLib/src \
-        -I$HOME/RadioLib/src/hal \
-        -I$HOME/RadioLib/src/modules \
-        -I$HOME/RadioLib/src/protocols/PhysicalLayer \
-        $HOME/RadioLib/build/libRadioLib.a \
+        -I$HOME/RadioLib-archive/src \
+        -I$HOME/RadioLib-archive/src/hal \
+        -I$HOME/RadioLib-archive/src/modules \
+        -I$HOME/RadioLib-archive/src/protocols/PhysicalLayer \
+        $HOME/RadioLib-archive/build/libRadioLib.a \
         -llgpio -lpthread
-
-Both forms were checked against the RadioLib revision named above, for both files. The original
-instructions wrote these paths out as `/home/raspberry/RadioLib/...`; `$HOME` is the same thing on
-a Pi whose user is not `raspberry`.
 
 ## Run
 
@@ -175,12 +165,9 @@ Its documentation is in [`../loraham_daemon/README.md`](../loraham_daemon/README
 
 Both are in this repository and both can be built from it.
 
-**The LHPC stacks need that tree, not this one.** LoRaHAM_Pi Control launches one
-`--radio <band>` process per band and talks to `/run/loraham`, including the framed DATA sockets
-and the CONF reply protocol. The daemons here have none of that: one process for both bands, no
-`--radio`, sockets in `/tmp`, no framed sockets. So every LHPC stack — daemon, chat, voice, KISS
-TNC, Graywolf, Meshtastic, MeshCom, MeshCore, Reticulum — requires `../loraham_daemon/`. Run the
-daemons on this page standalone with the clients in [`../clients/`](../clients/).
+**LoRaHAM_Pi Control needs that tree, not this one:** it starts one `--radio <band>` process per radio
+and uses the framed DATA sockets and the CONF replies, and the daemons here have neither. Run them
+standalone with the clients in [`../clients/`](../clients/).
 
 ## Licence
 

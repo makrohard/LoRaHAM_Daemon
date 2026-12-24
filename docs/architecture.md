@@ -26,12 +26,12 @@ process per band. It exists to
 - provide framed DATA sockets that preserve packet boundaries for clients,
 - provide CONF sockets for runtime radio configuration,
 - keep radio access centralized, so client programs need no direct SPI/RadioLib access,
-- print live RX/TX/debug information when run in the foreground.
+- print live RX/TX/debug information.
 
 For dual-band operation the daemon runs as two independent processes, one per band, each
 startable, stoppable and restartable on its own; see [Deployment](deployment.md).
 
-In background mode (`-d`) the same output is redirected to `/tmp/lora_daemon.log`.
+In background mode (`-d`) the same output goes to a [log file](cli.md#foreground-and-background).
 
 Two behaviours follow from the socket design and are worth stating once. The raw and the framed
 DATA socket of the same band share the same radio backend. Multiple clients may connect to the
@@ -54,6 +54,9 @@ protocols stay in the clients.
 | Boot CAD monitor | `daemon_cad_monitor_boot.cpp`, `daemon_cad_monitor_boot.h` | The `--cad-monitor` boot slot: parse, store, and resolve unset to off; runtime `SET CADMONITOR` still overrides |
 | Boot CAD RSSI | `daemon_cad_rssi_boot.cpp`, `daemon_cad_rssi_boot.h` | The `--cad-rssi` boot slot: parse a dBm threshold, store it, and leave the controller default in place when unset |
 | Boot high-power permission | `daemon_high_power_boot.cpp`, `daemon_high_power_boot.h` | The `--high-power` boot flag: a bare, immutable per-process permission for `POWER=20` on SX127x and `21`–`22` on `meshstick-1262`; supplied to the CONFIG prevalidation at the `daemon_config_runtime.cpp` boundary, to both drivers at creation, and reported in `STATUS` |
+| Boot over-current limit | `daemon_ocp_boot.cpp`, `daemon_ocp_boot.h` | The `--ocp` boot slot: the values each chip family can represent, the default of 100 mA, and the startup notice |
+| RF log | `daemon_rflog.cpp`, `daemon_rflog.h` | The `--rflog` file: one line per RF frame, with its size limit and roll-over |
+| Log time stamps | `daemon_stdout_stamp.cpp`, `daemon_stdout_stamp.h` | The UTC time stamp at the start of every output line |
 
 The main loop is a single thread. Each iteration waits for socket events, processes the ready
 sockets, then polls the radio (RX drain plus the CAD, RSSI and stats monitoring ticks), then
@@ -69,18 +72,22 @@ Startup runs in this order:
 3. `daemon_io_init()` takes the per-band instance-ownership lock first, then installs the
    stop-signal handlers — before sockets, GPIO, SPI and radio setup, so a `SIGTERM` during the
    rest of startup still exits cleanly.
-4. Client slots and channel I/O are initialised, the GPIO pin locks are acquired and the LED is
-   claimed, the socket files are opened, and the radio controller and RadioLib are brought up.
-5. The boot `--tx-mode` and `--cad-monitor` settings are applied, then the event backend is
+4. Client slots and channel I/O are initialised, on a Pi board the GPIO pin locks are acquired and
+   the LED is claimed, the socket files are opened, with a USB stick preset the stick is selected and
+   opened, and the radio controller and RadioLib are brought up.
+5. The boot `--tx-mode`, `--cad-monitor` and `--cad-rssi` settings are applied, then the event backend is
    started and the polling loop begins.
 
-Four conditions are fatal at startup:
+After the command line, these conditions are fatal at startup:
 
 | Condition | Result |
 |---|---|
+| The instance lock is held, or cannot be taken | Exits `3` (`LORAHAM_EXIT_INSTANCE_BUSY`), or `4` (`LORAHAM_EXIT_LOCK_ERROR`) |
 | Signal-handler setup fails | Releases the instance lock, exits `EXIT_FAILURE` |
+| A GPIO pin lock or the LED line cannot be taken | Releases the instance lock, exits `4` |
 | Socket setup for the selected radio fails | Runs the I/O startup cleanup, exits `EXIT_FAILURE` |
-| The selected radio does not become ready | Cleans up, then exits `4` (`LORAHAM_EXIT_LOCK_ERROR`) on a boot lock-infrastructure failure, otherwise `EXIT_FAILURE` |
+| The USB stick cannot be selected or opened | Cleans up, exits `4` |
+| The selected radio does not become ready | Cleans up, then exits `4` on a boot lock-infrastructure failure, otherwise `EXIT_FAILURE` |
 | Event-loop setup fails | Runs the shutdown cleanup, exits `EXIT_FAILURE` |
 
 Every log line, on stdout **and** stderr, begins with a UTC timestamp in the same format the RF log
@@ -104,23 +111,28 @@ The radio's HAL frees its GPIO lines before the pin locks and the instance lock 
 
 | Area | File/module | Role |
 |---|---|---|
-| Radio selection | `daemon_radio_selection.cpp`, `daemon_radio_selection.h` | Parses and exposes the selected band, `433` or `868`; unset until the mandatory `--radio` is given |
-| Band descriptor | `daemon_band.cpp`, `daemon_band.h` | The one immutable per-process band context, resolved once from `--radio`: band/tag, socket paths, log contexts, the operational frequency policy `freq_min_mhz`/`freq_max_mhz` that gates `SET FREQ`, RF boot defaults, legacy LED pin. Runtime code reads its band from here — no per-band globals, no duplicated 433/868 paths. The socket paths are the frozen defaults unless `LORAHAM_SOCKET_DIR` (dev/test only) is set, in which case `daemon_band_resolve` rewrites the three paths into static buffers at resolve time |
+| Radio selection | `daemon_radio_selection.cpp`, `daemon_radio_selection.h` | Parses and exposes the selected band, `433`, `868` or `915`; unset until the mandatory `--radio` is given |
+| Band descriptor | `daemon_band.cpp`, `daemon_band.h` | The one immutable per-process band context, resolved once from `--radio`: band/tag, socket paths, log contexts, the operational frequency policy `freq_min_mhz`/`freq_max_mhz` that gates `SET FREQ`, RF boot defaults, legacy LED pin. Runtime code reads its band from here — no per-band globals, no duplicated per-band paths. The socket paths are the frozen defaults unless `--id` or `LORAHAM_SOCKET_DIR` (dev/test only) is given: then `daemon_band_resolve` rewrites the three paths into static buffers at resolve time |
 | Hardware profiles | `hardware_profile.cpp`, `hardware_profile.h` | The `--hw` preset table — wiring, chip family, capabilities, LED, claimed pins; see [Hardware](hardware.md) |
-| RF boot defaults | `radio_rf_defaults.h` | The `RadioRfDefaults` struct applied inside `RadioDriver::begin()`, including the LDRO convention (`<0` = `autoLDRO()` only, `>=0` = `autoLDRO()` then `forceLDRO(value)`) |
+| RF boot defaults | `radio_rf_defaults.h` | The `RadioRfDefaults` struct applied inside `RadioDriver::begin()`, including the LDRO convention (`<0` = automatic from `SF`/`BW`, `>=0` = forced to the value) |
 | Radio driver interface | `radio_driver.h` | Runtime interface between the chip-agnostic daemon and one chip family: generic `PhysicalLayer` delegation plus pure-virtual chip specifics — `begin()` with RF defaults/TCXO, mode switch, CONF parameter apply (`applyLoraParam`/`applyFskParam`), and raw RSSI (`readLiveRssi`/`rssiProbe`) |
-| SX127x driver | `sx127x_driver.cpp`, `sx127x_driver.h` | Concrete driver for SX1278/RFM9x — all SX127x register constants live here, including the D8 `begin()`-failure diagnosis |
+| SX127x driver | `sx127x_driver.cpp`, `sx127x_driver.h` | Concrete driver for SX1278/RFM9x — all SX127x register constants live here, including the `begin()`-failure diagnosis |
 | SX1262 driver | `sx1262_driver.cpp`, `sx1262_driver.h` | Concrete driver for the SX126x family: TCXO via DIO3, DIO2-as-RF-switch plus inverse antenna-switch line, SX126x CRC/sync/power semantics, `GetRssiInst` live RSSI |
 | Shared driver output | `driver_config_print.h` | The per-key CONFIG apply state output and the FSK `SHAPING` parser, shared by all `RadioDriver` implementations so the output format stays byte-identical |
+| Radio boundary helpers | `radio_wiring.h`, `radio_units.h`, `radio_tx_limit.*`, `radio_cad_params.h`, `daemon_hf_path.*` | The pins and SPI channel as RadioLib sees them, the unit conversions at each RadioLib call, the largest payload per chip family and mode, the SX126x CAD parameter table, and what 868 and 915 do differently from 433 |
 | Radio controller state | `radio_controller.h` | HAL/Module/driver ownership, radio health and mode flags, RX callback state, the RX re-arm state machine (`rx_rearm_pending`, `rx_rearm_consecutive_failures`, `rx_rearm_next_retry_ms`), TX/CAD/RSSI flags, the default CAD busy threshold `RADIO_CAD_RSSI_BUSY_THRESHOLD_DBM`, the `cad_scan_available` hardware capability flag, the embedded `DaemonRadioStats` block, the LED pin — and the lock-ordering contract |
 | Radio runtime | `daemon_radio_runtime.cpp`, `daemon_radio_runtime.h` | The single `radio_controller` instance: setup and shutdown from the band descriptor, RX callback glue (`setFlag`), LED sync, readiness, and active-radio logging |
 | Radio startup/init | `daemon_radio_init.cpp`, `daemon_radio_init.h` | Profile-driven `Module` construction, driver selection by chip family, RF boot defaults from the band descriptor, callback install, initial `startReceive()`, and the family-aware `begin()`-failure diagnosis dispatch |
 | RX re-arm | `daemon_rx_rearm.cpp`, `daemon_rx_rearm.h` | Captures every `startReceive()` result so a failed re-arm can never leave a `READY`-but-deaf radio: one latched log line per incident, the `rx_rearm_failures` counter, a backoff retry in the main loop's radio tick, escalation to `FAILED` after `DAEMON_RX_REARM_FAIL_LIMIT` consecutive failures, and a fail-closed boot path |
 | SPI transaction lock | `locking_pihal.h` | `LockingPiHal` — the RadioLib `PiHal` subclass that serializes each SPI transaction across processes and bands via a shared `flock`; fails closed if the lock cannot be established |
+| HAL control | `daemon_hal_control.h` | What the daemon asks of a HAL beyond RadioLib's interface: may the bus be used, did a startup call fail, is the radio operational. `LockingPiHal` and `Ch341Hal` implement it |
+| USB stick HAL | `ch341_hal.h` | `Ch341Hal` — the RadioLib HAL of the USB sticks: SPI and the radio's control lines over the CH341 bridge |
+| USB stick library | `ch341_loader.*`, `ch341_adapter*`, `ch341_monitor.c` | Loads `lib/libloraham-ch341.so` for a USB stick preset only; the adapter and the hotplug monitor are built into that library ([Hardware](hardware.md#the-meshstick-library-optional)) |
+| USB stick selection and loss | `daemon_ch341_select.*`, `daemon_ch341_runtime.*`, `daemon_usb_wait.*` | Which stick is opened at start and at every reopen, and the state machine that waits for a lost stick or retries a faulty one |
 | GPIO pin locks | `daemon_gpio_lock.cpp`, `daemon_gpio_lock.h` | One advisory `flock` per pin in the trusted runtime lock directory, taken non-blocking in ascending pin order before any lgpio claim. Needed because lgpio's claim API prints and swallows errors, so RadioLib cannot report a pin conflict and a conflict would otherwise be silent. A held pin fails the boot closed |
 | Instance ownership lock | `daemon_instance_lock.cpp`, `daemon_instance_lock.h` | Per-band lifetime `flock` ownership lock, acquired before sockets and released after socket cleanup; rejects same-band duplicates and prevents the shutdown/restart socket race |
 | Shared runtime/lock paths | `loraham_runtime.h` | Trusted lock-directory resolution and validation (`/run/lock/loraham`, `O_DIRECTORY`/`O_NOFOLLOW`, owned by root or the daemon user and not group/world-writable, `openat` lock files; `LORAHAM_RUNTIME_DIR` dev override), stable exit codes, and the EINTR-only `flock` acquire/release helpers |
-| Radio health | `radio_health.cpp`, `radio_health.h` | The `UNINITIALIZED`/`READY`/`FAILED` state and the readiness helpers that guard CONFIG and TX behaviour |
+| Radio health | `radio_health.cpp`, `radio_health.h` | The `UNINITIALIZED`/`READY`/`FAILED`/`UNPLUGGED` state and the readiness helpers that guard CONFIG and TX behaviour |
 | LED/GPIO helpers | `daemon_led.cpp`, `daemon_led.h` | Raspberry Pi GPIO LED setup and per-radio LED pin state control. The LED is a per-band hardware/activity resource, not the instance-ownership lock — that is `daemon_instance_lock` |
 
 ## I/O, sockets and clients
@@ -128,7 +140,7 @@ The radio's HAL frees its GPIO lines before the pin locks and the instance lock 
 | Area | File/module | Role |
 |---|---|---|
 | Daemon I/O runtime | `daemon_io_runtime.cpp`, `daemon_io_runtime.h` | Owns the band's socket fds, client slots, framed client state and channel state, plus I/O startup/cleanup and the persistent event-watch reconciliation |
-| Radio channel I/O | `radio_channel.cpp`, `radio_channel.h` | Per-band raw DATA, framed DATA and CONF socket descriptors, socket setup/open helpers, and the client accept/flush flow. Live-RSSI reads are not here: the raw register access is chip-specific and moved into `RadioDriver::readLiveRssi` |
+| Radio channel I/O | `radio_channel.cpp`, `radio_channel.h` | Per-band raw DATA, framed DATA and CONF socket descriptors, socket setup/open helpers, and the client accept/flush flow. Live-RSSI reads are not here: they are chip-specific (`RadioDriver::readLiveRssi`) |
 | Event loop | `event_loop.cpp`, `event_loop_epoll.cpp` | A thin wrapper over the epoll backend — `EVENT_LOOP_BACKEND_EPOLL` is the only backend defined — plus epoch-based reconciliation of the persistent epoll watches for socket readiness |
 | UNIX sockets | `unix_socket.cpp`, `unix_socket.h` | Create, bind, listen, close and remove local UNIX socket files; stale socket paths are replaced, non-socket path collisions are rejected |
 | Socket runtime | `daemon_socket_runtime.cpp`, `daemon_socket_runtime.h` | Logged per-channel accept/flush helpers around the socket client slots |
@@ -162,6 +174,7 @@ After a mode reinitialization the packet-received callback is restored and RX is
 | Area | File/module | Role |
 |---|---|---|
 | CONFIG stream/parser/apply | `config_stream.cpp`, `config_parser.cpp`, `config_value.cpp`, `config_policy.cpp`, `config_validate.cpp`, `config_apply.cpp`, `config_status.*`, `config_dispatch.*` | Line framing, strict parsing, validation policy, whole-command prevalidation followed by sequential apply, and dispatch support for `SET KEY=VALUE`. The chip-specific per-key application lives in the radio drivers, not here — see `applyLoraParam`/`applyFskParam` in `radio_driver.h` |
+| CONFIG record | `config_replay.*`, `config_radio.*` | The last value applied per key since the last `MODE`, replayed when a USB stick returns, and the `GET RADIO` line formatted from it |
 | CONFIG runtime | `daemon_config_runtime.cpp`, `daemon_config_runtime.h` | Builds the CONFIG dispatch context from the band descriptor and supplies the debug logging callbacks |
 | Monitoring runtime | `daemon_monitoring.cpp`, `daemon_monitoring.h` | CAD status broadcast and its de-flicker policy, `TX=1/0` status broadcast, live RSSI streaming, `GETRSSI` auto-stop and the periodic operator stats line |
 | CAD probe core | `radio_cad.cpp`, `radio_cad.h`, `daemon_cad_monitor.h` | The passive RSSI probe (try-lock, TX-gated), the active `scanChannel` probes used for TX gating and `GET CHANNEL`, and the CAD monitor tick |

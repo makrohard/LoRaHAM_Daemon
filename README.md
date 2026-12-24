@@ -19,8 +19,8 @@ preset whose wiring matches.
 
 ## Hardware
 
-* Raspberry Pi 3/4/5 and Zero 2 W, Raspbian image — or an x86 Linux PC with one of the USB sticks below
-* SPI enabled with the `spi0-0cs` overlay — [how](docs/hardware.md)
+* Raspberry Pi 3/4/5 and Zero 2 W with Raspberry Pi OS — or an x86 Linux PC with one of the USB sticks below
+* For a HAT: SPI enabled with the `spi0-0cs` overlay — [how](docs/hardware.md)
 * 433 MHz and 868 MHz, one daemon process per radio; 915 MHz untested
 
 <p>
@@ -56,8 +56,8 @@ matrix and how to add a board are in [`docs/hardware.md`](docs/hardware.md).
 
 **[LoRaHAM_Pi Control (LHPC)](https://github.com/makrohard/loraham-pi-control) installs and runs
 all of this for you**, from a web UI. There are
-**[ready-made SD-card images](https://github.com/makrohard/loraham-images)** for the Raspberry Pi
-only — flash one, boot, open the web UI, pick your hardware and start a stack. It builds the daemon from this repository,
+**[ready-made images](https://github.com/makrohard/loraham-images)** for the Raspberry Pi and for
+a PC — flash one, boot, open the web UI, pick your hardware and start a stack. It builds the daemon from this repository,
 pins it to a tested commit, and manages the radios, the sockets and the systemd units.
 
 The nine stacks it can run:
@@ -69,10 +69,10 @@ The nine stacks it can run:
 | LoRaHAM Voice | Codec2 voice over LoRa, GTK on a desktop or ncurses on a Lite box |
 | LoRaHAM KISS TNC | KISS/TCP TNC on port 8001 for APRS clients, optional serial PTY |
 | Graywolf APRS | APRS station with web UI, digipeater and iGate, through the KISS TNC |
-| Meshtastic | native `meshtasticd` on the RF95, run rootless |
+| Meshtastic | rootless `meshtasticd`, through the daemon or driving an SPI radio directly |
 | MeshCom | MeshCom firmware under QEMU, bridged to the daemon |
 | MeshCore | MeshCore on openHop, 868, chat node and/or repeater |
-| Reticulum | RNS node driving the radio directly over SPI |
+| Reticulum | RNS node, through the daemon or driving an SPI radio directly |
 
 ### Build the daemon yourself
 
@@ -91,7 +91,7 @@ The reference documentation is in [`docs/`](docs/):
 | [DATA protocol](docs/data-protocol.md) | The raw and framed wire formats |
 | [Limits and timing](docs/limits.md) | Sizes, timeouts, TX modes, CAD behaviour |
 | [Architecture](docs/architecture.md) | Module map and runtime design |
-| [Examples](docs/examples.md) | Short programs that talk to the daemon, in shell, Python and C |
+| [Examples](docs/examples.md) | Short programs that talk to the daemon, in shell, Python, C and JavaScript |
 | [Soak test](docs/soak-test-2026-09-16.md) | Four hours, four instances, both bands: the sustained-load evidence behind the 1.0.0 pin |
 
 Chat and voice are the clients that ship (run by [LoRaHAM_Pi Control](https://github.com/makrohard/loraham-pi-control); the source of the
@@ -115,7 +115,7 @@ how it is with one line of `socat`, transmit from a shell one-liner, then receiv
 Python, C and JavaScript. Every command and program on that page was run against a real daemon on
 real hardware, and the outputs shown are what came back.
 
-Start there, change the payload, and watch `GET CHANNEL` while you move an antenna.
+Start there, change the payload, and watch `GET CHANNEL NOSCAN` while you move an antenna.
 
 ## Warnings
 

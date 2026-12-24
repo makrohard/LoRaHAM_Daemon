@@ -21,7 +21,7 @@ RadioLib, SPI). Building and running the daemon is in
 
 ## Host and packages
 
-Target platform: Raspberry Pi 3/4/5 and Zero 2 W running a Raspbian image, or an x86 Linux PC with a USB stick (see the README).
+Target platform: Raspberry Pi 3/4/5 and Zero 2 W with Raspberry Pi OS, or an x86 Linux PC with one of the USB sticks below.
 
     sudo apt update
     sudo apt install g++ make cmake build-essential -y
@@ -152,8 +152,8 @@ a write to it is refused.
 
 ## ELECROW Meshstick (USB)
 
-The ELECROW Meshstick is an SX1262 with TCXO behind a CH341 USB-to-SPI bridge (USB `1A86:5512`), EU868
-hardware. `--hw meshstick-1262 --radio 868` drives it with the same SX1262 driver, sockets, commands
+The ELECROW Meshstick is an SX1262 with TCXO behind a CH341 USB-to-SPI bridge (USB `1A86:5512`), sold
+for 868 or 915 MHz. `--hw meshstick-1262 --radio 868` drives it with the same SX1262 driver, sockets, commands
 and `GET STATUS` as every other board. Wiring and settings come from meshtasticd's
 `bin/config.d/lora-usb-meshstick-1262.yaml`: CS D0, DIO1 D6, RESET D2, BUSY D4, RXEN D1 (CH341
 D-lines, not BCM), DIO2 as RF switch, TCXO from DIO3 at 1.8 V.
@@ -170,11 +170,11 @@ What differs from a Pi board, and why:
 * **A lost stick is waited for.** Once the radio is up, a failed USB call sets `RADIO=UNPLUGGED` at
   once (TX and `SET` are refused). After a 500 ms grace, on the next main-loop pass, the daemon decides: unplugged (a hotplug LEFT, or the
   device is gone from the bus) → the radio is released, every socket and client stays, and the
-  daemon waits; an I/O error with the stick still present → exit `5`
-  ([Deployment](deployment.md#exit-codes-and-restart-behaviour)). When the same stick returns it is
-  set up as at start, the applied RF configuration is replayed, and `RADIO=READY`; if that
-  fails, `RADIO=FAILED` and exit `5`. Another stick is ignored with a log line. Where libusb has no
-  hotplug support the daemon says so at start and a lost stick exits `5` as before.
+  daemon waits. When the same stick returns it is set up as at start, the applied RF configuration
+  is replayed, and `RADIO=READY`. Another stick is ignored with a log line. An I/O error with the
+  stick still present, or a failed set-up after a replug, is retried or ends the daemon with exit `5`:
+  [`--radio-error`](cli.md#options). Where libusb has no hotplug support the daemon says so at start
+  and a lost stick exits `5`.
 * **Two or more sticks.** Each daemon opens the stick with its serial, `--usb-serial` (any port; the
   serials must differ in their first 8 characters). At most one stick without a serial is supported:
   its daemon runs without `--usb-serial`, opens free sticks one after another, holds those that
@@ -207,8 +207,7 @@ diagnostic lines never block on stderr and never end or stop the daemon; a log f
 stalls them, as it stalls the daemon's own log lines. Also not bounded (theoretical): when another thread
 redirects fd 2 during a line, the library's close of its stderr copy can be the last close of a TCP socket with
 `SO_LINGER` (waits up to the linger time) or of a serial terminal with stopped output (waits for the drain).
-The daemon binary links neither that library nor libusb. Only this preset needs it, and every other preset
-builds and runs exactly as without it.
+The daemon binary links neither that library nor libusb. Only the USB stick presets need it.
 
     sudo apt install libusb-1.0-0-dev -y
     git clone https://github.com/makrohard/libch341-spi-userspace ~/libch341-spi-userspace
@@ -223,8 +222,8 @@ earlier build left in the same output directory. The result is
 `lib/libloraham-ch341.so` next to the binary: the library plus a small adapter
 (`ch341_adapter.c`), with the measured commit embedded.
 
-**The bundle is the binary plus its `lib/` directory.** Copy them together. At startup,
-`meshstick-1262` loads `lib/libloraham-ch341.so` from the binary's own directory, never from the
+**The bundle is the binary plus its `lib/` directory.** Copy them together. At startup, a USB
+stick preset loads `lib/libloraham-ch341.so` from the binary's own directory, never from the
 library search path, before anything is opened or claimed. It refuses to start with exit `4` (not
 restarted) and one line naming the reason when:
 
@@ -334,58 +333,42 @@ A pin value below zero means "not connected" and is passed to RadioLib as `RADIO
 
 ## Capability flags
 
-| Flag | `loraham` | `uputronics-ce0/-ce1` | `waveshare-sx1262` |
-|---|---|---|---|
-| `cad_scan_available` | `true` | `true` | `true` |
-| `fsk_stream_available` | `true` | `false` | `false` |
-| `reset_wired` | `true` | `false` | `true` |
-| `tcxo_voltage` | `0.0` | `0.0` | `1.8` |
+| Flag | `loraham` | `uputronics-ce0/-ce1` | `waveshare-sx1262` | `meshstick-1262` | `pinedio-usb-1262` | `ch341-rfm98pw-433` |
+|---|---|---|---|---|---|---|
+| `cad_scan_available` | `true` | `true` | `true` | `true` | `true` | `true` |
+| `fsk_stream_available` | `true` | `false` | `false` | `false` | `false` | `false` |
+| `reset_wired` | `true` | `false` | `true` | `true` | `false` | `true` |
+| `tcxo_voltage` | `0.0` | `0.0` | `1.8` | `1.8` | `0.0` | `0.0` |
 
 * `cad_scan_available` is the only flag the runtime acts on, and it means **"this profile and
   driver combination has trustworthy active CAD"** — deliberately the combination and not the chip
   family, since a future board could carry a CAD-capable chip on wiring that does not support it.
 
-  It is `true` on **all three** presets, Uputronics included. That is a change: it used to be
-  `false` there because the blocking SX127x `scanChannel()` waits on DIO0 and polls DIO1 for the
-  detection, and those boards do not route DIO1, so every scan reported false-FREE. The SX127x
-  driver now polls the latched `CadDone`/`CadDetected` bits in `RegIrqFlags` instead, so the verdict
-  comes off the chip rather than off the wiring and needs no DIO1. Uputronics therefore reports
-  `CADSCAN=1` and runs real listen-before-talk.
+  It is `true` on every preset, Uputronics included although those boards do not route DIO1: the
+  SX127x driver polls the latched `CadDone`/`CadDetected` bits in `RegIrqFlags`, so the verdict comes
+  off the chip. Every board reports `CADSCAN=1` and runs real listen-before-talk.
 
-  Measured on the air when the flag was flipped: on a 433 channel whose noise floor forced the old
-  RSSI fallback to report `BUSY` at rest (`LIVERSSI ≈ −81 dBm` against a −90 dBm `CADRSSI`), the
-  same box at the same noise level now reports `CADSTATE=FREE` — and reports `BUSY` for 25 of 25
-  polls while another station actually occupies the channel.
-
-  `CADRSSI` still exists and still matters, but for the **passive** mechanism — the `CAD=0/1`
-  monitor and the degraded path a profile would take if it ever declared no trustworthy CAD. It is
-  no longer the Uputronics substitute for listen-before-talk.
+  `CADRSSI` is the threshold of the **passive** mechanism: the `CAD=0/1` monitor, and the fallback of
+  a profile that declares no trustworthy CAD.
 * `fsk_stream_available` is documentation only. It is set by the preset table and read nowhere in
   the daemon outside the unit tests, so it gates nothing: `SET MODE=FSK` is accepted on the
   Uputronics and Waveshare profiles exactly as on any other. The underlying board fact still holds
-  — SX127x FSK stream modes need DIO1, which these boards do not route — but nothing enforces it
-  the way scan-based CAD is enforced.
+  — SX127x FSK stream modes need DIO1, which the Uputronics boards do not route — but nothing enforces it.
 * `reset_wired` is `false` where RESET is not routed. A daemon restart is then a warm start against
   whatever state the chip is in; the condition is logged once at init.
 
-  Observed on an `uputronics-ce1` 868 instance, 2026-09-16: after repeated restarts the receiver
-  went deaf while the daemon reported `RADIO=READY CADSCAN=1 RXREADY=1`. It transmitted normally
-  (`outcome=ok`), heard nothing at all — `LIVERSSI` flat and `CADSTATE=FREE` throughout a burst that
-  the other band reported `BUSY` for — and the stale state showed up as a wrong noise floor
-  (`RSSI=-86.00` where the band normally reads `-157.00`). RadioLib writes a register only when its
-  cache differs, so `begin()` alone need not correct a chip that survived the restart in an
-  unexpected state.
+  The receiver can then be deaf while the daemon reports `RADIO=READY CADSCAN=1 RXREADY=1` and
+  transmits normally: `LIVERSSI` stays flat and `CADSTATE=FREE` while other stations are on the air.
+  RadioLib writes a register only when its cache differs, so `begin()` alone need not correct a chip
+  that survived the restart in an unexpected state.
 
-  A power cycle is the documented recovery, but a **modem round trip recovers it without one**:
+  A power cycle recovers it, and so does a **modem round trip**, which rewrites far more registers
+  than a repeated `begin()`:
 
   ```
   SET MODE=FSK
   SET MODE=LORA
   ```
-
-  That runs `beginFSK()` and then the full `begin()` path, rewriting far more registers than a
-  repeated `begin()`. Reception resumed on the next frame and the reported floor returned to
-  `-157.00`.
 
   The general point for operators: `RADIO=READY` means a configured radio, a usable IRQ path and an
   armed receiver. It does **not** mean the antenna path works, and nothing in the daemon can assert
@@ -408,10 +391,8 @@ A pin value below zero means "not connected" and is passed to RadioLib as `RADIO
   addresses.
 * LoRa sync word: RadioLib maps the SX127x byte (`0x12` / `0x2B`) onto SX1262 via the compatibility
   control bits.
-* FSK receive bandwidth is validated against the active chip family's raster, and the two rasters
-  barely intersect. `12.5` and `6.3` kHz are on the SX127x raster only; an SX126x board rejects
-  them and uses its own values (`4.8`, `5.8`, `7.3`, `9.7`, `11.7`, `14.6`, `19.5`, `23.4`, and so
-  on). Any FSK example quoting an SX127x bandwidth is implicitly SX127x-only.
+* FSK receive bandwidth is validated against the active chip family's raster; the two rasters
+  have [no value in common](conf-protocol.md#chip-family-differences).
 * OOK is SX127x-only. On an SX126x chip every `OOK` key is rejected at prevalidation, including
   `OOK=0`, because the chip has no OOK modulator.
 
@@ -456,14 +437,12 @@ Conflicts are caught twice.
 1. By the daemon, before any GPIO access — including the status-LED claim. Each process takes one
    advisory lock per pin it will drive, `gpio<N>.lock` in the trusted runtime lock directory, in
    ascending pin order. A pin already held fails the boot closed with
-   `[GPIO] Fehler: GPIO 6 bereits von einem anderen Prozess beansprucht` and the process exits with
+   `[GPIO] error: GPIO 6 already claimed by another process` and the process exits with
    `LORAHAM_EXIT_LOCK_ERROR` (`4`), which is not restartable.
 2. By the kernel, since GPIO line claims are exclusive. A failed claim produces a profile-aware
    diagnosis line naming the BCM pin, the band and the function that pin has in this profile.
 
-There is no LED-override mechanism. Reassigning the CE0 LED to free BCM 6 for a Waveshare HAT was
-considered and dropped for lack of a use case; `daemon_led_configure()` is only ever called with
-`daemon_hw_profile.led_pin`, and no LED option exists on the command line.
+The LED pin comes from the preset; no command-line option changes it.
 
 The same diagnosis path covers a missing board. Without the HAT present, `begin()` fails with
 `CHIP_NOT_FOUND`, exactly one profile-aware line is printed — the profile name and its
@@ -486,8 +465,8 @@ For a board of a chip family the daemon already supports:
 3. Document the board on this page.
 
 For a new chip family, a driver implementation is required as well. The `RadioDriver` interface in
-`radio_driver.h` is shipped and already has two implementations. Implement its pure-virtual
-members — `begin()`, `switchMode()`, `applyLoraParam()`, `applyFskParam()`, `readLiveRssi()`,
+`radio_driver.h` has two implementations. Implement its pure-virtual
+members — `rxDonePending()`, `rxProgress()`, `begin()`, `switchMode()`, `applyLoraParam()`, `applyFskParam()`, `readLiveRssi()`,
 `rssiProbe()`, `chipName()` and `chipFamily()` — then dispatch on the profile family in
 `hw_driver_create()` and `hw_diagnose_begin_failure()` in `daemon_radio_init.cpp`. The daemon
 runtime itself stays untouched; see [Architecture](architecture.md) for where those pieces sit.
