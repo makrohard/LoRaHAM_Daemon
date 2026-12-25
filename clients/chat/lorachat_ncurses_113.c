@@ -601,7 +601,9 @@ void setup_windows() {
 
 void open_config_menu() {
     int h, w; getmaxyx(stdscr, h, w);
-    int win_h = 14, win_w = 50;
+    /* Never larger than the screen: ncurses refuses a window that starts
+       outside it, and without a window no key is read. */
+    int win_h = h < 14 ? h : 14, win_w = w < 50 ? w : 50;
     WINDOW *cfg_win = newwin(win_h, win_w, (h - win_h) / 2, (w - win_w) / 2);
     keypad(cfg_win, TRUE);
     wbkgd(cfg_win, COLOR_PAIR(1));
@@ -631,8 +633,12 @@ void open_config_menu() {
         } else if (ch == '2') {
             mvwgetnstr(cfg_win, 8, 14, APRS_PATH, 25);
         } else if (ch == '3') {
-            char b[10]; mvwgetnstr(cfg_win, 8, 14, b, 9); to_uppercase(b);
-            snprintf(destination_callsign, 10, "%-9s", b);
+            char b[10];
+            /* ERR without a word written: the field's row is off a low screen. */
+            if (mvwgetnstr(cfg_win, 8, 14, b, 9) != ERR) {
+                to_uppercase(b);
+                snprintf(destination_callsign, 10, "%-9s", b);
+            }
         } else if (ch == '4') {
             mvwgetnstr(cfg_win, 8, 14, TX_FREQ, 9);
         } else if (ch == '5') {

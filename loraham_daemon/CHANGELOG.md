@@ -8,6 +8,8 @@
   into what followed. Both now end where they end.
 - Chat took control bytes and `|` in a received sender as they came: a line feed broke the line on the screen and
   dropped the message from the saved history. Chat now shows such a byte as `.`.
+- Chat hung when its config menu (Ctrl-K) was opened in a terminal of up to 48 columns or 12 rows, such as a phone's.
+  The menu now opens there too.
 
 ## 1.8.0
 

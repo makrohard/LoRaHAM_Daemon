@@ -507,6 +507,68 @@ static void scenario_one_drawing_thread(void)
     close(cl);
 }
 
+/* A phone's terminal (40 columns, 12 rows) is smaller than the config menu's
+ * usual 50 x 14: Ctrl-K still shows it, it waits without a busy loop, and Esc
+ * leaves it. With 8 rows the input field's row is off the screen: choosing the
+ * destination call leaves the stored one as it was. */
+static void scenario_menu_in_a_small_terminal(void)
+{
+    char dir[100], dpath[160], cpath[160], conf[160], buf[8192];
+    snprintf(dir, sizeof(dir), "%s/small", g_dir);
+    mkdir(dir, 0700);
+    snprintf(dpath, sizeof(dpath), "%s/lora-s.sock", dir);
+    snprintf(cpath, sizeof(cpath), "%s/loraconf-s.sock", dir);
+    snprintf(conf, sizeof(conf), "%s/lorachat.conf", dir);
+    FILE *cf = fopen(conf, "w");
+    if (cf) {
+        fputs("DEST=TESTDEST\n", cf);
+        fclose(cf);
+    }
+    int dl = listen_at(dpath), cl = listen_at(cpath);
+    struct winsize ws = { .ws_row = 12, .ws_col = 40 };
+    int master = -1;
+    pid_t pid = forkpty(&master, NULL, NULL, &ws);
+    spawn_check(pid, "forkpty", 0);
+    if (pid == 0) {
+        setenv("TERM", "xterm", 1);
+        setenv("ESCDELAY", "25", 1);
+        if (chdir(dir) != 0)
+            _exit(126);
+        execl(g_bin, "loraham_chat", "--data-socket", dpath, "--conf-socket", cpath, (char *)NULL);
+        _exit(127);
+    }
+    int dfd = accept_within(dl, 5000);
+    expect("small terminal: chat connects", cl >= 0 && dfd >= 0);
+    read_until(master, "LoRaHAM_Pi Chat", buf, sizeof(buf), 3000);
+    read_until(master, "\001never\001", buf, sizeof(buf), 300);
+    if (write(master, "\013", 1) != 1) { }        /* Ctrl-K */
+    expect("small terminal: Ctrl-K shows the config menu",
+           read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000));
+    long t0 = proc_cpu_ticks(pid);
+    read_until(master, "\001never\001", buf, sizeof(buf), 1000);
+    long t1 = proc_cpu_ticks(pid), hz = sysconf(_SC_CLK_TCK);
+    printf("       chat CPU in 1 s with the menu open: %ld ticks (%ld per second)\n", t1 - t0, hz);
+    expect("small terminal: the open menu is idle, under 10 % of one CPU",
+           t0 >= 0 && t1 >= 0 && (t1 - t0) * 10 < hz);
+    struct winsize low = { .ws_row = 8, .ws_col = 40 };
+    if (ioctl(master, TIOCSWINSZ, &low) != 0) { }
+    read_until(master, "\001never\001", buf, sizeof(buf), 300);
+    if (write(master, "\033", 1) != 1) { }        /* Esc: the next menu is opened at 8 rows */
+    read_until(master, "\001never\001", buf, sizeof(buf), 1500);
+    if (write(master, "\0133", 2) != 2) { }       /* Ctrl-K, the destination call */
+    read_until(master, "\001never\001", buf, sizeof(buf), 500);
+    if (write(master, "\033", 1) != 1) { }        /* Esc */
+    expect("small terminal: Esc closes the menu, chat is drawn again",
+           read_until(master, "LoRaHAM_Pi Chat", buf, sizeof(buf), 5000));
+    expect("small terminal: at 8 rows the destination call keeps its value", file_has(conf, "DEST=TESTDEST\n"));
+    end_child(pid);
+    if (dfd >= 0)
+        close(dfd);
+    close(master);
+    close(dl);
+    close(cl);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -627,6 +689,7 @@ int main(int argc, char **argv)
     end_child(pid);
 
     scenario_one_drawing_thread();
+    scenario_menu_in_a_small_terminal();
 
     char cmd[200];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_dir);
