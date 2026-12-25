@@ -591,7 +591,8 @@ static int menu_keys(int master, const char *conf, const char *keys, const char 
 
 /* The config menu's five fields: Enter alone keeps the old value, blanks count
  * as nothing typed, a single '-' empties the path and only the path. A file
- * that already holds a blank own call gives the default call, never none. */
+ * that already holds a blank own call gives the default call, never none. A
+ * terminal that changes its size ends the typing: the old value stays. */
 static void scenario_menu_fields(void)
 {
     char dir[100], dpath[160], cpath[160], conf[160], buf[8192];
@@ -632,6 +633,17 @@ static void scenario_menu_fields(void)
                    file_has(conf, "CALL=OE1TEST\nPATH=WIDE1-1\nDEST=TESTDEST\nTX=433.800\nRX=433.850\n"));
             expect("fields: blanks keep the own call", menu_keys(master, conf, "1   ", "Enter = alter Wert") &&
                    file_has(conf, "CALL=OE1TEST\n"));
+            struct winsize wide = { .ws_row = 24, .ws_col = 100 };
+            expect("fields: a half-typed own call is on the screen",
+                   write(master, "\013", 1) == 1 && read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000) &&
+                   write(master, "1", 1) == 1 && read_until(master, "Enter = alter Wert", buf, sizeof(buf), 3000) &&
+                   write(master, "dl9z", 4) == 4 && read_until(master, "z", buf, sizeof(buf), 3000));
+            expect("fields: the terminal changes its size: the menu is drawn again",
+                   ioctl(master, TIOCSWINSZ, &wide) == 0 &&
+                   read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000));
+            expect("fields: the half-typed call is dropped, the old one is saved",
+                   unlink(conf) == 0 && write(master, "\033", 1) == 1 &&
+                   wait_file(conf, "\nLDRO=", 5000) && file_has(conf, "CALL=OE1TEST\n"));
             expect("fields: the path's prompt names the '-', and '-' empties the path",
                    menu_keys(master, conf, "2-", "- = leer") && file_has(conf, "\nPATH=\nDEST=TESTDEST\n"));
             expect("fields: a typed value replaces the old one, '-' is an ordinary value elsewhere",

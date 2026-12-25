@@ -602,10 +602,11 @@ void setup_windows() {
 
 /* One field of the config menu: the typed value, at most `len` characters, into
  * `field`; 1 when it changed. Enter alone (or blanks) keeps the old value, and
- * so does a screen so low that the field's row is off it (ERR). */
+ * so does a read that Enter did not end: the terminal changed its size, or its
+ * screen is so low that the field's row is off it. */
 static int read_field(WINDOW *win, char *field, int len) {
     char b[32];
-    if (mvwgetnstr(win, 8, 14, b, len) == ERR || b[strspn(b, " ")] == '\0')
+    if (mvwgetnstr(win, 8, 14, b, len) != OK || b[strspn(b, " ")] == '\0')
         return 0;
     strcpy(field, b);
     return 1;
