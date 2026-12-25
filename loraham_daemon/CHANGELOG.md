@@ -18,6 +18,8 @@
   dropped the message from the saved history. Chat now shows such a byte as `.`.
 - Chat hung when its config menu (Ctrl-K) was opened in a terminal of up to 48 columns or 12 rows, such as a phone's.
   The menu now opens there too.
+- In chat's config menu, Enter without typing emptied the field, the own call sign too. It now keeps the old value; a
+  single `-` empties the path.
 
 ## 1.8.0
 

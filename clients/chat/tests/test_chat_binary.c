@@ -569,6 +569,84 @@ static void scenario_menu_in_a_small_terminal(void)
     close(cl);
 }
 
+/* Opens the config menu, sends `keys` to it, waits until `shown` is on the
+ * screen and leaves the menu with Esc. The file is removed first, so what the
+ * caller then finds in it is what this visit to the menu saved. (The screen
+ * does not tell: the menu repaints all of it after every field.) */
+static int menu_keys(int master, const char *conf, const char *keys, const char *shown)
+{
+    char buf[8192];
+    if (write(master, "\013", 1) != 1 || !read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000) ||
+        write(master, keys, strlen(keys)) != (ssize_t)strlen(keys) ||
+        !read_until(master, shown, buf, sizeof(buf), 3000) ||
+        unlink(conf) != 0 || write(master, "\r\033", 2) != 2)
+        return 0;
+    for (int i = 0; i < 50; i++) {
+        read_until(master, "\001never\001", buf, sizeof(buf), 100);
+        if (file_has(conf, "\nLDRO="))             /* the last line chat writes */
+            return 1;
+    }
+    return 0;
+}
+
+/* The config menu's five fields: Enter alone keeps the old value, blanks count
+ * as nothing typed, a single '-' empties the path and only the path. A file
+ * that already holds a blank own call gives the default call, never none. */
+static void scenario_menu_fields(void)
+{
+    char dir[100], dpath[160], cpath[160], conf[160], buf[8192];
+    snprintf(dir, sizeof(dir), "%s/fields", g_dir);
+    mkdir(dir, 0700);
+    snprintf(dpath, sizeof(dpath), "%s/lora-f.sock", dir);
+    snprintf(cpath, sizeof(cpath), "%s/loraconf-f.sock", dir);
+    snprintf(conf, sizeof(conf), "%s/lorachat.conf", dir);
+    int dl = listen_at(dpath), cl = listen_at(cpath);
+    for (int blank_call = 0; blank_call < 2; blank_call++) {
+        FILE *cf = fopen(conf, "w");
+        if (cf) {
+            fprintf(cf, "CALL=%s\nPATH=WIDE1-1\nDEST=TESTDEST\nTX=433.800\nRX=433.850\n", blank_call ? "" : "OE1TEST");
+            fclose(cf);
+        }
+        int master = -1;
+        struct winsize ws = { .ws_row = 24, .ws_col = 80 };
+        pid_t pid = forkpty(&master, NULL, NULL, &ws);
+        spawn_check(pid, "forkpty", 0);
+        if (pid == 0) {
+            setenv("TERM", "xterm", 1);
+            setenv("ESCDELAY", "25", 1);
+            if (chdir(dir) != 0)
+                _exit(126);
+            execl(g_bin, "loraham_chat", "--data-socket", dpath, "--conf-socket", cpath, (char *)NULL);
+            _exit(127);
+        }
+        int dfd = accept_within(dl, 5000);
+        expect("fields: chat connects", cl >= 0 && dfd >= 0);
+        read_until(master, "LoRaHAM_Pi Chat", buf, sizeof(buf), 3000);
+        read_until(master, "\001never\001", buf, sizeof(buf), 300);
+        if (blank_call) {
+            expect("fields: a blank own call in the file: the menu saves the default call",
+                   menu_keys(master, conf, "1", "Enter = alter Wert") && file_has(conf, "CALL=DL0XXX-10\n"));
+        } else {
+            expect("fields: Enter alone in each of the five keeps every value",
+                   menu_keys(master, conf, "1\r2\r3\r4\r5", "Enter = alter Wert") &&
+                   file_has(conf, "CALL=OE1TEST\nPATH=WIDE1-1\nDEST=TESTDEST\nTX=433.800\nRX=433.850\n"));
+            expect("fields: blanks keep the own call", menu_keys(master, conf, "1   ", "Enter = alter Wert") &&
+                   file_has(conf, "CALL=OE1TEST\n"));
+            expect("fields: the path's prompt names the '-', and '-' empties the path",
+                   menu_keys(master, conf, "2-", "- = leer") && file_has(conf, "\nPATH=\nDEST=TESTDEST\n"));
+            expect("fields: a typed value replaces the old one, '-' is an ordinary value elsewhere",
+                   menu_keys(master, conf, "1oe2new\r3-\r4433.700\r5433.750", "Enter = alter Wert") &&
+                   file_has(conf, "CALL=OE2NEW\nPATH=\nDEST=-\nTX=433.700\nRX=433.750\n"));
+        }
+        end_child(pid);
+        if (dfd >= 0)
+            close(dfd);
+        close(master);
+    }
+    close(dl);
+    close(cl);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -690,6 +768,7 @@ int main(int argc, char **argv)
 
     scenario_one_drawing_thread();
     scenario_menu_in_a_small_terminal();
+    scenario_menu_fields();
 
     char cmd[200];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_dir);

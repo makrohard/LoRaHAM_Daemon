@@ -309,7 +309,8 @@ void load_config() {
         if (!val) continue;
         *val = '\0'; val++;
         val[strcspn(val, "\r\n")] = 0;
-        if (strcmp(line, "CALL") == 0) strncpy(CALL_SIGN, val, 19);
+        /* A blank own call keeps the default: chat never sends without a call. */
+        if (strcmp(line, "CALL") == 0) { if (val[strspn(val, " ")]) strncpy(CALL_SIGN, val, 19); }
         else if (strcmp(line, "PATH") == 0) strncpy(APRS_PATH, val, 29);
         else if (strcmp(line, "DEST") == 0) snprintf(destination_callsign, 10, "%-9s", val);
         /* Of a value for the SET only the first word counts; a blank one keeps the default. */
@@ -599,6 +600,17 @@ void setup_windows() {
     redraw_chat();
 }
 
+/* One field of the config menu: the typed value, at most `len` characters, into
+ * `field`; 1 when it changed. Enter alone (or blanks) keeps the old value, and
+ * so does a screen so low that the field's row is off it (ERR). */
+static int read_field(WINDOW *win, char *field, int len) {
+    char b[32];
+    if (mvwgetnstr(win, 8, 14, b, len) == ERR || b[strspn(b, " ")] == '\0')
+        return 0;
+    strcpy(field, b);
+    return 1;
+}
+
 void open_config_menu() {
     int h, w; getmaxyx(stdscr, h, w);
     /* Never larger than the screen: ncurses refuses a window that starts
@@ -628,22 +640,23 @@ void open_config_menu() {
            cuts it; lines queue meanwhile and drain after it. */
         wtimeout(cfg_win, -1);
         echo(); curs_set(1);
+        if (ch >= '1' && ch <= '5')
+            mvwprintw(cfg_win, 9, 2, ch == '2' ? "Enter = alter Wert, - = leer" : "Enter = alter Wert");
         if (ch == '1') {
-            mvwgetnstr(cfg_win, 8, 14, CALL_SIGN, 15); to_uppercase(CALL_SIGN);
+            if (read_field(cfg_win, CALL_SIGN, 15)) to_uppercase(CALL_SIGN);
         } else if (ch == '2') {
-            mvwgetnstr(cfg_win, 8, 14, APRS_PATH, 25);
+            /* A path is made of calls and names: a single '-' is none, it empties the field. */
+            if (read_field(cfg_win, APRS_PATH, 25) && strcmp(APRS_PATH, "-") == 0) APRS_PATH[0] = '\0';
         } else if (ch == '3') {
             char b[10];
-            /* ERR without a word written: the field's row is off a low screen. */
-            if (mvwgetnstr(cfg_win, 8, 14, b, 9) != ERR) {
+            if (read_field(cfg_win, b, 9)) {
                 to_uppercase(b);
                 snprintf(destination_callsign, 10, "%-9s", b);
             }
         } else if (ch == '4') {
-            mvwgetnstr(cfg_win, 8, 14, TX_FREQ, 9);
+            read_field(cfg_win, TX_FREQ, 9);
         } else if (ch == '5') {
-            mvwgetnstr(cfg_win, 8, 14, RX_FREQ, 9);
-            send_lora_config(RX_FREQ);
+            if (read_field(cfg_win, RX_FREQ, 9)) send_lora_config(RX_FREQ);
         }
         noecho(); curs_set(0);
     }
