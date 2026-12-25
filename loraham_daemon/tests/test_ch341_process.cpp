@@ -217,11 +217,13 @@ static int connect_to(const std::string &name)
     return fd;
 }
 
+/* One line within ms. A line that began in time is read to its end (at most a
+ * second more): cut at the limit it would come back as two halves. */
 static std::string read_line(int fd, int ms)
 {
     std::string s;
     uint64_t end = now_ms() + (uint64_t)ms;
-    while (now_ms() < end) {
+    while (now_ms() < end + (s.empty() ? 0 : 1000)) {
         struct pollfd p = { fd, POLLIN, 0 };
         if (poll(&p, 1, 50) <= 0)
             continue;
