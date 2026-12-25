@@ -117,9 +117,9 @@ static void test_power_policy_per_family(void)
                config_policy_power_valid_family(2, DAEMON_CHIP_FAMILY_SX127X, false), 1);
     expect_int("sx127x accepts 17 (continuous-operation maximum)",
                config_policy_power_valid_family(17, DAEMON_CHIP_FAMILY_SX127X, false), 1);
-    expect_int("sx127x rejects 18 (RadioLib API boundary; early beats late)",
+    expect_int("sx127x rejects 18 (RadioLib would set another power)",
                config_policy_power_valid_family(18, DAEMON_CHIP_FAMILY_SX127X, false), 0);
-    expect_int("sx127x rejects 19 (RadioLib API boundary; early beats late)",
+    expect_int("sx127x rejects 19 (RadioLib would set another power)",
                config_policy_power_valid_family(19, DAEMON_CHIP_FAMILY_SX127X, false), 0);
     expect_int("sx127x rejects 20 without the boot permission",
                config_policy_power_valid_family(20, DAEMON_CHIP_FAMILY_SX127X, false), 0);

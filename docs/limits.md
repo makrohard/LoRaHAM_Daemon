@@ -232,11 +232,11 @@ On an **SX127x** board the continuous range is `2`–`17` dBm, for two separate 
 - Below `2` dBm RadioLib drives the **RFO** pin instead of PA_BOOST. That is a different output
   path, and it is not the one the antenna is connected to on these boards: `POWER=0` would transmit
   into an unconnected pin and report success.
-- `18` and `19` dBm are rejected by the pinned RadioLib itself (`checkOutputPower` accepts `2`–`17`
-  on PA_BOOST and special-cases exactly `20`). That is an API boundary, not a silicon one — Semtech's
-  reference driver reaches them through the boosted PA — but this daemon does not go around the
-  library; rejecting them here only makes the error early and specific instead of a late driver code.
-  The `--high-power` permission does not admit them.
+- `18` and `19` dBm are not available in the pinned RadioLib: it drives PA_BOOST at `2`–`17` and at
+  `20`, and for `18` and `19` it would set 2 and 3 dBm and report success. So the daemon refuses
+  both. That is a limit of the library, not of the chip — Semtech's reference driver reaches them
+  through the boosted PA — but this daemon does not go around the library. The `--high-power`
+  permission does not admit them.
 
 ### +20 dBm: the opt-in and its contract
 
