@@ -26,6 +26,6 @@ extern RadioChannelIo channel;
 void daemon_io_startup_cleanup(void);
 void daemon_io_shutdown_cleanup(void);
 void daemon_io_init(void);
-void daemon_io_sync_event_fds(EventLoopSet *event_set);
+void daemon_io_sync_event_fds(EventLoopSet *event_set, bool data_read_paused);
 
 #endif

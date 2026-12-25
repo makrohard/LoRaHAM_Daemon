@@ -1779,6 +1779,48 @@ static void scenario_background_rflog(void)
     unlink(bglog.c_str());
 }
 
+/* A full send queue while two raw DATA clients have more to send. One of them
+ * wrote more than the queue takes and closed (a hang-up is reported without
+ * being asked for): the main loop waits in its tick instead of running through,
+ * and every chunk of both is still sent afterwards. */
+static void scenario_full_queue_no_spin(void)
+{
+    reset_dirs();
+    std::string log = g_tmp + "/fq.log";
+    const std::string C = "loraconf868.sock";
+    bus("1-2 SERIAL01 1\n");
+    pid_t pid = start(mesh({ "--debug" }), log);      /* --debug: one "[SOCKET] n event(s)" line per wake-up with an event */
+    expect("FQ READY", wait_status(C, "RADIO=READY", 8000));
+    /* Short air time; DIRECT, because the fake never ends a channel check. */
+    expect("FQ short air time, no channel check",
+           conf(C, "SET SF=7 BW=500", "") == "OK" && conf(C, "SET TXMODE=DIRECT", "") == "OK");
+    write_text(g_fake + "/txdelay", "1\n");           /* the first TX is held at the chip: the queue stays full */
+    int open_c = connect_to("lora868.sock");
+    int closed_c = connect_to("lora868.sock");
+    std::string nine(9 * 255, 'A'), ten(10 * 255, 'B');   /* the queue takes 8 chunks: both clients have more */
+    bool wrote = write(open_c, nine.data(), nine.size()) == (ssize_t)nine.size() &&
+                 write(closed_c, ten.data(), ten.size()) == (ssize_t)ten.size();
+    close(closed_c);
+    expect("FQ both clients wrote", wrote);
+    expect("FQ the first TX is held at the chip", wait_log(g_fake + "/log", " txpath 1-2", 5000));
+    expect("FQ the send queue is full", wait_status(C, " TXQ=8 ", 3000));
+    size_t n0 = log_count(log, "[SOCKET] ");
+    sleep_ms(1000);                                   /* no status poll in this second: a poll is an event too */
+    size_t n1 = log_count(log, "[SOCKET] ");
+    expect("FQ full queue, bytes waiting in an open and a closed client: fewer than 50 wake-ups in 1 s (" +
+           std::to_string(n1 - n0) + ")", n1 - n0 < 50);
+    release("txdelay");
+    uint64_t end = now_ms() + 30000;
+    while (log_count(g_fake + "/log", " txpath ") < 19 && now_ms() < end)
+        sleep_ms(100);
+    sleep_ms(700);                                    /* room for one TX more than there should be */
+    expect("FQ every chunk of both clients reaches the chip, once",
+           log_count(g_fake + "/log", " txpath ") == 19);
+    expect("FQ the daemon still answers", wait_status(C, " TXQ=0 ", 3000));
+    close(open_c);
+    expect("FQ the daemon stops", term(pid) == 0);
+}
+
 static void scenario_no_hotplug(void)
 {
     reset_dirs();
@@ -1904,6 +1946,7 @@ int main(int argc, char *argv[])
     scenario_fds();
     scenario_no_hotplug();
     scenario_background_rflog();
+    scenario_full_queue_no_spin();
     scenario_pinedio_power();
     scenario_chat_keeps_power();
     }

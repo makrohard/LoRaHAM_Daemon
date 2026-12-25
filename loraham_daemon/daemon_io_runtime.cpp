@@ -198,7 +198,7 @@ void daemon_io_init(void)
 }
 
 
-void daemon_io_sync_event_fds(EventLoopSet *event_set)
+void daemon_io_sync_event_fds(EventLoopSet *event_set, bool data_read_paused)
 {
     if (!event_set)
         return;
@@ -212,7 +212,7 @@ void daemon_io_sync_event_fds(EventLoopSet *event_set)
 
     event_loop_reconcile_begin(event_set);
 
-    radio_channel_reconcile_fds(&channel, event_set);
+    radio_channel_reconcile_fds(&channel, event_set, data_read_paused);
     daemon_ch341_reconcile_fds(event_set);
 
     event_loop_reconcile_end(event_set);

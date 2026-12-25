@@ -171,7 +171,7 @@ static void daemon_main_context_init(DaemonMainContext *ctx)
     daemon_debug_ctx("LIFE", "initialising the runtime context");
     daemon_runtime_init(&ctx->event_set);
     daemon_loop_context_init(&ctx->loop_ctx);
-    daemon_io_sync_event_fds(&ctx->event_set);
+    daemon_io_sync_event_fds(&ctx->event_set, false);
     daemon_debug_ctx("LIFE", "runtime context ready");
 }
 
@@ -238,7 +238,11 @@ static void daemon_process_loop_iteration(EventLoopSet *event_set,
                                  &loop_ctx->stats_timer,
                                  rx_buf);
 
-    daemon_io_sync_event_fds(event_set);
+    /* A full send queue: the raw DATA step reads nothing (data_tx.h), so its
+     * clients leave the wait until there is room. Their unread bytes would
+     * end every wait at once, and the loop would spin for the whole send. */
+    daemon_io_sync_event_fds(event_set,
+                             data_tx_queue_capacity_bytes(&loop_ctx->data_tx_ctx) == 0);
 }
 
 /* --- Polling loop -------------------------------------------------------- */

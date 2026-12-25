@@ -49,7 +49,10 @@ void radio_channel_io_init(RadioChannelIo *ch,
                            ClientSlot *conf_slots);
 
 int radio_channel_open_sockets(RadioChannelIo *ch);
-void radio_channel_reconcile_fds(RadioChannelIo *ch, EventLoopSet *set);
+/* data_read_paused: the raw DATA clients are not read from until the next call
+ * (the send queue has no room), so their unread bytes must not wake the wait. */
+void radio_channel_reconcile_fds(RadioChannelIo *ch, EventLoopSet *set,
+                                 bool data_read_paused);
 void radio_channel_accept_ready(RadioChannelIo *ch, const EventLoopReadySet *ready);
 void radio_channel_flush_ready(RadioChannelIo *ch, const EventLoopReadySet *ready);
 

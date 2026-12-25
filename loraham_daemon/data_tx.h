@@ -70,9 +70,10 @@ typedef size_t (*DataTxChunkLimitFn)(void *ctx);
 
 /* capacity_bytes_fn: upper bound on bytes to consume from one
  * client read, queried per slot. NULL = unlimited. Returning 0 skips the
- * read entirely — level-triggered epoll re-delivers the readiness once
- * capacity exists, so unread bytes stay in the kernel buffer instead of
- * being chunked into a full queue and dropped. */
+ * read entirely, so unread bytes stay in the kernel buffer instead of being
+ * chunked into a full queue and dropped. The main loop asks for no read
+ * events of these clients meanwhile (radio_channel_reconcile_fds) and reads
+ * them again once capacity exists. */
 typedef size_t (*DataTxCapacityFn)(void *ctx);
 
 void data_tx_process_slots(const char *tag,

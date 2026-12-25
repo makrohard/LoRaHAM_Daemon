@@ -4,6 +4,8 @@
 
 - Started with `-d` and `--rflog on`, the daemon left the RF log file empty and wrote its lines into the background
   log. The RF log file now gets them.
+- While the send queue was full and a raw DATA client had more to send, the daemon kept one processor core busy
+  until the queue had room. It now waits.
 - Chat showed and saved a garbled line when a sender was 19 characters long or a typed line 255: the field ran on
   into what followed. Both now end where they end.
 - Chat took control bytes and `|` in a received sender as they came: a line feed broke the line on the screen and

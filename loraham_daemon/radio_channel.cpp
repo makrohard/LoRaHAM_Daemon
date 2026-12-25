@@ -33,8 +33,12 @@ void radio_channel_io_init(RadioChannelIo *ch,
 }
 
 
+/* read_paused: these clients are not read from now, so they are not asked for
+ * read events; one with nothing to send leaves the set for that time, since a
+ * hang-up is reported without being asked for. */
 static void radio_channel_reconcile_slots(ClientSlot *slots,
-                                                EventLoopSet *set)
+                                                EventLoopSet *set,
+                                                bool read_paused)
 {
     if (!slots)
         return;
@@ -45,9 +49,11 @@ static void radio_channel_reconcile_slots(ClientSlot *slots,
         if (!client_slot_has_client(&slots[i]))
             continue;
 
-        events = EVENT_LOOP_EVENT_READ;
+        events = read_paused ? 0 : EVENT_LOOP_EVENT_READ;
         if (client_output_queue_pending(&slots[i].output) > 0)
             events |= EVENT_LOOP_EVENT_WRITE;
+        if (events == 0)
+            continue;
 
         event_loop_reconcile_fd(set,
                                 &slots[i],
@@ -57,7 +63,8 @@ static void radio_channel_reconcile_slots(ClientSlot *slots,
     }
 }
 
-void radio_channel_reconcile_fds(RadioChannelIo *ch, EventLoopSet *set)
+void radio_channel_reconcile_fds(RadioChannelIo *ch, EventLoopSet *set,
+                                 bool data_read_paused)
 {
     if (!ch)
         return;
@@ -86,9 +93,9 @@ void radio_channel_reconcile_fds(RadioChannelIo *ch, EventLoopSet *set)
                                 EVENT_LOOP_EVENT_READ);
     }
 
-    radio_channel_reconcile_slots(ch->data_slots, set);
-    radio_channel_reconcile_slots(ch->framed_data_slots, set);
-    radio_channel_reconcile_slots(ch->conf_slots, set);
+    radio_channel_reconcile_slots(ch->data_slots, set, data_read_paused);
+    radio_channel_reconcile_slots(ch->framed_data_slots, set, false);
+    radio_channel_reconcile_slots(ch->conf_slots, set, false);
 }
 
 void radio_channel_accept_ready(RadioChannelIo *ch, const EventLoopReadySet *ready)
