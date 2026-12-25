@@ -246,7 +246,8 @@ Multi-instance (split per-band) operation:
   negative code read through `uint32_t` would end the wait at once and report success; a failed
   gpiochip open does not proceed to SPI and does not block a retry; and a read on a pin whose alert was
   detached stays legal, because every TX detaches and reinstalls it; and the failure message of each per-pin
-  lgpio operation names the lgpio call, the pin and lgpio's error text and code, at startup and once operational. Injects lgpio failures through
+  lgpio operation names the lgpio call, the pin and lgpio's error text and code, at startup and once operational; and an SPI
+  device that cannot be opened is named in the log with the remedy. Injects lgpio failures through
   `tests/fakes/lgpio.h`, so no library and no hardware are involved)
 - `test_hal_gpio_release` (HAL destruction releases its GPIO claims, a replacement HAL can claim the same
   lines in the fake, and shutdown closes the chip while every pin lock remains held.)

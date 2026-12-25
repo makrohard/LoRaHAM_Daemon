@@ -118,7 +118,10 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         _ownSpiHandle = lgSpiOpen(_ownSpiDevice, _ownSpiChannel,
                                   _ownSpiSpeed, 0);
         if (_ownSpiHandle < 0)
-            fprintf(stderr, "[SPI] lgSpiOpen failed: %s\n",
+            fprintf(stderr, "[SPI] /dev/spidev%u.%u could not be opened (%s): "
+                    "switch SPI on (dtparam=spi=on in config.txt, then "
+                    "reboot) or let this user use it (group spi)\n",
+                    (unsigned)_ownSpiDevice, (unsigned)_ownSpiChannel,
                     lguErrorText(_ownSpiHandle));
         return RADIOLIB_ERR_NONE;
     }
@@ -157,8 +160,14 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         if (!_held)
             fatal("SPI transfer without the lock held");
 
-        if (_ownSpiHandle < 0)
-            fatal("SPI transfer without an open SPI handle");
+        if (_ownSpiHandle < 0) {
+            /* The last line of the log: it names the device, not a bus fault. */
+            char why[96];
+            snprintf(why, sizeof(why), "SPI device /dev/spidev%u.%u is not open "
+                     "(see the [SPI] line above)",
+                     (unsigned)_ownSpiDevice, (unsigned)_ownSpiChannel);
+            fatal(why);
+        }
 
         int result = lgSpiXfer(_ownSpiHandle, (char *)out, (char *)in, len);
         if (result < 0) {

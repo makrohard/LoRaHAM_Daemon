@@ -64,6 +64,7 @@ struct FakeGpio {
     int  set_alerts_result  = 0;
     int  reads              = 0;
     int  chip_opens         = 0;
+    int  spi_open_result    = 11;
     int  spi_opens          = 0;
     bool spi_open_called    = false;
 };
@@ -91,7 +92,7 @@ int lgGpioSetAlertsFunc(int, int, lgGpioAlertsFunc_t, void *) { return g.set_ale
 
 int lgTxPwm(int, int, float, float, int, int) { return 0; }
 
-int lgSpiOpen(int, int, int, int) { g.spi_opens++; g.spi_open_called = true; return 11; }
+int lgSpiOpen(int, int, int, int) { g.spi_opens++; g.spi_open_called = true; return g.spi_open_result; }
 int lgSpiClose(int)               { return 0; }
 int lgSpiXfer(int, const char *, char *rx, int count)
 {
@@ -477,6 +478,58 @@ static void test_gpio_failure_names_call_pin_and_error(void)
                                   "(pin 19: GPIO busy, -79)") != NULL, detail);
 }
 
+/*
+ * A Pi without a usable SPI device (SPI switched off, or no right to open it):
+ * the open fails, the first transfer of the radio's start ends the process.
+ * Both lines name the device, the first one also the remedy; none speaks of a
+ * transfer without a handle.
+ */
+static void test_spi_open_failure_names_the_device_and_the_remedy(void)
+{
+    reset_fake();
+    int fds[2];
+    char err[700] = "", detail[900];
+    if (pipe(fds) != 0) {
+        expect("SPI open failure: pipe", false, "pipe() failed");
+        return;
+    }
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid == 0) {
+        uint8_t b[2] = { 0x42, 0 };
+        close(fds[0]);
+        dup2(fds[1], 2);
+        g.spi_open_result = -1;
+        LockingPiHal hal(1, 2000000, 0, 0, fake_flock);   /* CE1: /dev/spidev0.1 */
+        hal.init();
+        hal.spiBegin();
+        hal.spiBeginTransaction();
+        hal.spiTransfer(b, sizeof(b), b);
+        fflush(NULL);
+        _exit(0);
+    }
+    close(fds[1]);
+    size_t n = 0;
+    ssize_t r;
+    while (n + 1 < sizeof(err) && (r = read(fds[0], err + n, sizeof(err) - 1 - n)) > 0)
+        n += (size_t)r;
+    err[n] = '\0';
+    close(fds[0]);
+    int status = 0;
+    int rc = (pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
+    snprintf(detail, sizeof(detail), "exit %d, stderr: %s", rc, err);
+
+    const char *open_line = strstr(err, "[SPI] /dev/spidev0.1 could not be opened (fake lgpio error)");
+    const char *fatal_line = strstr(err, "[RADIO] FATAL: SPI device /dev/spidev0.1 is not open");
+    expect("SPI open failure: the open's line names the device, lgpio's error and both remedies",
+           open_line && strstr(err, "dtparam=spi=on") && strstr(err, "group spi"), detail);
+    expect("SPI open failure: the last line names the device, exit 5",
+           rc == LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR && fatal_line && open_line && open_line < fatal_line &&
+           strchr(fatal_line, '\n') == err + strlen(err) - 1, detail);
+    expect("SPI open failure: no line speaks of a transfer without a handle",
+           strstr(err, "without an open SPI handle") == NULL, detail);
+}
+
 int main(void)
 {
     test_read_error_is_not_a_level();
@@ -489,6 +542,7 @@ int main(void)
     test_gpio_open_failure_survives_real_radio_init();
     test_a_failed_alert_clear_is_not_swallowed();
     test_gpio_failure_names_call_pin_and_error();
+    test_spi_open_failure_names_the_device_and_the_remedy();
 
     printf("\nSummary: ok=%d fail=%d\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
