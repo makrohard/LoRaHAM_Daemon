@@ -301,4 +301,6 @@ Public integration baseline:
 
 - `test_daemon_tx_policy` verifies the central CAD/TX timing policy constants and pure helper behavior used by the DATA TX CAD wait path.
 
+- `test_daemon_stats` verifies the statistics behind `GET STATS`: one count per TX result, a CAD timeout that counts as neither busy nor error, the whole line with every counter at its maximum, the uptime past 32 bits of milliseconds, and counting while the line is written.
+
 - `test_daemon_stats_cad_timeout_send` verifies the dedicated MANAGED send-after-CAD-timeout statistics field.
