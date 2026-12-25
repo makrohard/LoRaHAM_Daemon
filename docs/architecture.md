@@ -87,7 +87,7 @@ After the command line, these conditions are fatal at startup:
 | A GPIO pin lock or the LED line cannot be taken | Releases the instance lock, exits `4` |
 | Socket setup for the selected radio fails | Runs the I/O startup cleanup, exits `EXIT_FAILURE` |
 | The USB stick cannot be selected or opened | Cleans up, exits `4` |
-| The selected radio does not become ready | Cleans up, then exits `4` on a boot lock-infrastructure failure, otherwise `EXIT_FAILURE` |
+| The selected radio does not become ready | Cleans up, then exits `4` on a boot lock-infrastructure failure or when the GPIO chip or the SPI device cannot be used, otherwise `EXIT_FAILURE` |
 | Event-loop setup fails | Runs the shutdown cleanup, exits `EXIT_FAILURE` |
 
 Every log line, on stdout **and** stderr, begins with a UTC timestamp in the same format the RF log

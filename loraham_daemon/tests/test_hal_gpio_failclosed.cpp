@@ -26,8 +26,17 @@
 
 #include "../locking_pihal.h"
 #include "../sx127x_driver.h"
+#include "../daemon_band.h"
+#include "../daemon_ch341_runtime.h"
+#include "../daemon_gpio_lock.h"
+#include "../daemon_led.h"
+#include "../daemon_radio_init.h"
+#include "../daemon_radio_runtime.h"
+#include "../ch341_loader.h"
+#include "../radio_controller.h"
 #include "../hardware_profile.h"
 
+#include <chrono>
 #include <stdio.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -64,8 +73,9 @@ struct FakeGpio {
     int  free_result        = 0;
     int  set_alerts_result  = 0;
     int  reads              = 0;
+    int  output_claims      = 0;
     int  chip_opens         = 0;
-    int  spi_open_result    = 11;
+    int  spi_open_failures  = 0;    /* the next n opens fail; -1 = every one */
     int  spi_opens          = 0;
     bool spi_open_called    = false;
     char chip_id            = 0;    /* what register 0x42 (RegVersion) answers */
@@ -85,7 +95,7 @@ extern "C" {
 int lgGpiochipOpen(int)                       { g.chip_opens++; return g.chip_open_result; }
 int lgGpiochipClose(int)                      { return 0; }
 int lgGpioClaimInput(int, int, int)           { return g.claim_input_result; }
-int lgGpioClaimOutput(int, int, int, int)     { return g.claim_output_result; }
+int lgGpioClaimOutput(int, int, int, int)     { g.output_claims++; return g.claim_output_result; }
 int lgGpioClaimAlert(int, int, int, int, int) { return g.claim_alert_result; }
 int lgGpioFree(int, int)                      { return g.free_result; }
 int lgGpioRead(int, int)                      { g.reads++; return g.read_result; }
@@ -94,7 +104,16 @@ int lgGpioSetAlertsFunc(int, int, lgGpioAlertsFunc_t, void *) { return g.set_ale
 
 int lgTxPwm(int, int, float, float, int, int) { return 0; }
 
-int lgSpiOpen(int, int, int, int) { g.spi_opens++; g.spi_open_called = true; return g.spi_open_result; }
+int lgSpiOpen(int, int, int, int)
+{
+    g.spi_opens++;
+    g.spi_open_called = true;
+    if (g.spi_open_failures == 0)
+        return 11;
+    if (g.spi_open_failures > 0)
+        g.spi_open_failures--;
+    return -1;
+}
 int lgSpiClose(int)               { return 0; }
 int lgSpiXfer(int, const char *tx, char *rx, int count)
 {
@@ -107,13 +126,27 @@ int lgSpiXfer(int, const char *tx, char *rx, int count)
  * one named. */
 const char *lguErrorText(int e) { return e == LG_GPIO_BUSY ? "GPIO busy" : "fake lgpio error"; }
 void        lguSleep(double)   { }
-uint64_t    lguTimestamp(void) { return 0; }
+uint64_t    lguTimestamp(void)      /* ns; RadioLib ends its waits by it */
+{
+    return (uint64_t)std::chrono::nanoseconds(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 }  /* extern "C" */
 
 /* LockingPiHal takes an injectable flock(); these tests are about GPIO, so the
  * SPI lock always succeeds. */
 static int fake_flock(int, int) { return 0; }
+
+/* ---- what lora_init() calls beside the HAL and the driver ----------------- */
+
+RadioController radio_controller;
+void setFlag(void) { }
+size_t daemon_gpio_locks_held(void) { return 1; }
+int daemon_led_ready(void) { return 1; }
+void daemon_radio_runtime_led(RadioController *, int) { }
+const LorahamCh341Api *daemon_ch341_api(void) { return NULL; }
+loraham_ch341 *daemon_ch341_take_selected(void) { return NULL; }
+void daemon_ch341_arm_hal(DaemonHalControl *) { }
 
 /* ---- tests --------------------------------------------------------------- */
 
@@ -513,55 +546,100 @@ static int run_captured_child(void (*body)(void), char *out, size_t outsz)
 }
 
 /*
- * A Pi without a usable SPI device (SPI switched off, or no right to open it):
- * the open fails, the first transfer of the radio's start ends the process.
- * Both lines name the device, the first one also the remedy; none speaks of a
- * transfer without a handle.
+ * At boot the SPI device may appear, or get its group, a moment after the
+ * daemon started: init() tries again and the start goes on. The log has the
+ * reason once, from the first failure on.
  */
-static void test_spi_open_failure_names_the_device_and_the_remedy(void)
+static void init_with_a_late_spi_device(void)
+{
+    g.spi_open_failures = 2;
+    LockingPiHal hal(0, 2000000, 0, 0, fake_flock);
+    hal.init();
+    printf("opens=%d startup_ok=%d\n", g.spi_opens, hal.gpio_startup_ok());
+}
+
+static void test_spi_device_that_comes_late_is_opened(void)
 {
     reset_fake();
-    int fds[2];
-    char err[700] = "", detail[900];
-    if (pipe(fds) != 0) {
-        expect("SPI open failure: pipe", false, "pipe() failed");
-        return;
-    }
-    fflush(NULL);
-    pid_t pid = fork();
-    if (pid == 0) {
-        uint8_t b[2] = { 0x42, 0 };
-        close(fds[0]);
-        dup2(fds[1], 2);
-        g.spi_open_result = -1;
-        LockingPiHal hal(1, 2000000, 0, 0, fake_flock);   /* CE1: /dev/spidev0.1 */
-        hal.init();
-        hal.spiBegin();
-        hal.spiBeginTransaction();
-        hal.spiTransfer(b, sizeof(b), b);
-        fflush(NULL);
-        _exit(0);
-    }
-    close(fds[1]);
-    size_t n = 0;
-    ssize_t r;
-    while (n + 1 < sizeof(err) && (r = read(fds[0], err + n, sizeof(err) - 1 - n)) > 0)
-        n += (size_t)r;
-    err[n] = '\0';
-    close(fds[0]);
-    int status = 0;
-    int rc = (pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
-    snprintf(detail, sizeof(detail), "exit %d, stderr: %s", rc, err);
+    char out[900], detail[1000];
+    int rc = run_captured_child(init_with_a_late_spi_device, out, sizeof(out));
+    snprintf(detail, sizeof(detail), "exit %d, output: %s", rc, out);
+    expect("SPI device late: the third open is taken, no startup failure",
+           rc == 0 && strstr(out, "opens=3 startup_ok=1\n"), detail);
+    const char *line = strstr(out, "could not be opened");
+    expect("SPI device late: the log names the failed open, once",
+           line && !strstr(line + 1, "could not be opened"), detail);
+}
 
-    const char *open_line = strstr(err, "[SPI] /dev/spidev0.1 could not be opened (fake lgpio error)");
-    const char *fatal_line = strstr(err, "[RADIO] FATAL: SPI device /dev/spidev0.1 is not open");
-    expect("SPI open failure: the open's line names the device, lgpio's error and both remedies",
-           open_line && strstr(err, "dtparam=spi=on") && strstr(err, "group spi"), detail);
-    expect("SPI open failure: the last line names the device, exit 5",
-           rc == LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR && fatal_line && open_line && open_line < fatal_line &&
-           strchr(fatal_line, '\n') == err + strlen(err) - 1, detail);
-    expect("SPI open failure: no line speaks of a transfer without a handle",
-           strstr(err, "without an open SPI handle") == NULL, detail);
+/*
+ * A Pi without a usable SPI device (SPI switched off, or no right to open it),
+ * through the daemon's own lora_init(): the start tries for its five seconds,
+ * then fails as a startup prerequisite (exit 4, which systemd does not
+ * restart). The log names the device and the remedy and does not blame the
+ * module or the wiring. On an SX1262, where RadioLib would look for the chip
+ * for ten seconds more: the start ends before the first pin is claimed.
+ */
+static void lora_init_without_spi(void)
+{
+    daemon_band_resolve(RADIO_BAND_433);
+    daemon_set_hardware_preset("waveshare-sx1262");
+    if (!daemon_hardware_profile_resolve(433))
+        printf("profile not resolved\n");
+    g.spi_open_failures = -1;
+    lora_init();
+    printf("output claims=%d\n", g.output_claims);
+    fflush(NULL);
+    _exit(daemon_radio_boot_lock_failed() ? LORAHAM_EXIT_LOCK_ERROR : EXIT_FAILURE);
+}
+
+static void test_no_spi_device_is_a_startup_failure_that_names_it(void)
+{
+    reset_fake();
+    char out[2000], detail[2200];
+    const auto t0 = std::chrono::steady_clock::now();
+    int rc = run_captured_child(lora_init_without_spi, out, sizeof(out));
+    const auto took = std::chrono::steady_clock::now() - t0;
+    snprintf(detail, sizeof(detail), "exit %d, output: %s", rc, out);
+
+    const char *open_line = strstr(out, "[SPI] /dev/spidev0.0 could not be opened (fake lgpio error)");
+    const char *init_line = strstr(out, "init FAILED: a GPIO, SPI or USB call failed at the start");
+    expect("no SPI device: lora_init() ends as a startup prerequisite failure (exit 4)",
+           rc == LORAHAM_EXIT_LOCK_ERROR, detail);
+    expect("no SPI device: it was tried for five seconds first", took >= std::chrono::seconds(5), detail);
+    expect("no SPI device: the open's line names the device, lgpio's error and both remedies",
+           open_line && strstr(out, "dtparam=spi=on") && strstr(out, "group spi"), detail);
+    expect("no SPI device: the init line points to that line, nothing blames the module or the wiring",
+           init_line && open_line && open_line < init_line && !strstr(out, "diagnosis") && !strstr(out, "FATAL"),
+           detail);
+    expect("no SPI device: RadioLib does not look for a chip", strstr(out, "output claims=0\n") != NULL, detail);
+}
+
+/* Once the radio is operational a lost device is no startup failure: one try,
+ * and the next transfer ends the process the restartable way. */
+static void transfer_without_spi_while_operational(void)
+{
+    uint8_t b[2] = { 0x42, 0 };
+    LockingPiHal hal(1, 2000000, 0, 0, fake_flock);   /* CE1: /dev/spidev0.1 */
+    hal.init();
+    hal.gpio_mark_operational();
+    hal.spiEnd();
+    g.spi_open_failures = -1;
+    hal.spiBegin();
+    printf("opens=%d\n", g.spi_opens);
+    fflush(NULL);
+    hal.spiBeginTransaction();
+    hal.spiTransfer(b, sizeof(b), b);
+}
+
+static void test_spi_open_failure_while_operational_is_fatal(void)
+{
+    reset_fake();
+    char out[900], detail[1000];
+    int rc = run_captured_child(transfer_without_spi_while_operational, out, sizeof(out));
+    snprintf(detail, sizeof(detail), "exit %d, output: %s", rc, out);
+    expect("operational, SPI device gone: one try, then exit 5 with the device in the last line",
+           rc == LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR && strstr(out, "opens=2\n") &&
+           strstr(out, "[RADIO] FATAL: SPI device /dev/spidev0.1 is not open"), detail);
 }
 
 /*
@@ -640,7 +718,9 @@ int main(void)
     test_gpio_open_failure_survives_real_radio_init();
     test_a_failed_alert_clear_is_not_swallowed();
     test_gpio_failure_names_call_pin_and_error();
-    test_spi_open_failure_names_the_device_and_the_remedy();
+    test_spi_device_that_comes_late_is_opened();
+    test_no_spi_device_is_a_startup_failure_that_names_it();
+    test_spi_open_failure_while_operational_is_fatal();
     test_missing_sx127x_is_diagnosed_and_no_gpio_fault();
 
     printf("\nSummary: ok=%d fail=%d\n", g_ok, g_fail);

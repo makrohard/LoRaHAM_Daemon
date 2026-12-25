@@ -247,7 +247,8 @@ Multi-instance (split per-band) operation:
   gpiochip open does not proceed to SPI and does not block a retry; and a read on a pin whose alert was
   detached stays legal, because every TX detaches and reinstalls it; and the failure message of each per-pin
   lgpio operation names the lgpio call, the pin and lgpio's error text and code, at startup and once operational; and an SPI
-  device that cannot be opened is named in the log with the remedy; and a missing SX127x, or
+  device that cannot be opened is tried for five seconds, named in the log with the remedy and ends
+  `lora_init()` as a startup failure, one that comes late is taken, one lost later is fatal; and a missing SX127x, or
   another chip in its place, gets its diagnosis and does not count as a GPIO or SPI fault. Injects lgpio failures through
   `tests/fakes/lgpio.h`, so no library and no hardware are involved)
 - `test_hal_gpio_release` (HAL destruction releases its GPIO claims, a replacement HAL can claim the same

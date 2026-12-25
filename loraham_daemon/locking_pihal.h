@@ -2,10 +2,12 @@
 #define LORAHAM_LOCKING_PIHAL_H
 
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -49,6 +51,12 @@
 /* SPI transactions are µs–ms; 2 s of contention on the shared bus lock can
  * only mean a wedged peer process. */
 #define LORAHAM_SPI_LOCK_TIMEOUT_MS 2000L
+
+/* How long the start tries to open the SPI device, and the pause between two
+ * tries: at boot udev may create /dev/spidev0.N, or give it its group, a moment
+ * after the daemon started. An engineering choice, not a measured time. */
+#define LORAHAM_SPI_OPEN_WAIT_MS 5000L
+#define LORAHAM_SPI_OPEN_PAUSE_MS 200L
 
 class LockingPiHal : public PiHal, public DaemonHalControl {
   public:
@@ -108,21 +116,38 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
     /* SPI ownership: the base PiHal prints and SWALLOWS
      * lgSpiXfer/lgSpiOpen errors, so a RadioLib setter can report success
      * after the bus transfer failed. This HAL owns the SPI handle itself and
-     * fails closed: an open failure leaves the handle invalid (transfers
-     * fatal), a transfer failure is fatal — silent register corruption is
-     * never an option. */
+     * fails closed: a device that cannot be opened at the start is a startup
+     * failure like a GPIO chip that cannot (latched, see spiTransfer()), a
+     * transfer failure is fatal — silent register corruption is never an
+     * option. */
     int16_t spiBegin() override {
         if (_ownSpiHandle >= 0)
             return RADIOLIB_ERR_NONE;
 
-        _ownSpiHandle = lgSpiOpen(_ownSpiDevice, _ownSpiChannel,
-                                  _ownSpiSpeed, 0);
-        if (_ownSpiHandle < 0)
-            fprintf(stderr, "[SPI] /dev/spidev%u.%u could not be opened (%s): "
-                    "switch SPI on (dtparam=spi=on in config.txt, then "
-                    "reboot) or let this user use it (group spi)\n",
-                    (unsigned)_ownSpiDevice, (unsigned)_ownSpiChannel,
-                    lguErrorText(_ownSpiHandle));
+        const auto deadline = std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(LORAHAM_SPI_OPEN_WAIT_MS);
+
+        bool told = false;
+        while ((_ownSpiHandle = lgSpiOpen(_ownSpiDevice, _ownSpiChannel,
+                                          _ownSpiSpeed, 0)) < 0) {
+            /* At the first failure, not after the wait: whoever looks into
+             * the log meanwhile finds the reason. */
+            if (!told)
+                fprintf(stderr, "[SPI] /dev/spidev%u.%u could not be opened (%s): "
+                        "switch SPI on (dtparam=spi=on in config.txt, then "
+                        "reboot) or let this user use it (group spi)%s\n",
+                        (unsigned)_ownSpiDevice, (unsigned)_ownSpiChannel,
+                        lguErrorText(_ownSpiHandle),
+                        _gpioOperational ? "" : "; trying again for a few seconds");
+            told = true;
+
+            if (_gpioOperational || std::chrono::steady_clock::now() >= deadline) {
+                _startupFailed = true;
+                return RADIOLIB_ERR_SPI_CMD_FAILED;
+            }
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(LORAHAM_SPI_OPEN_PAUSE_MS));
+        }
         return RADIOLIB_ERR_NONE;
     }
 
@@ -136,8 +161,8 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
 
     int16_t spiTransfer(uint8_t *out, size_t len, uint8_t *in) override {
         /*
-         * A GPIO open that already failed during startup must not be turned
-         * into a RUNTIME fatal here.
+         * A GPIO or SPI open that already failed during startup must not be
+         * turned into a RUNTIME fatal here.
          *
          * init() latches the failure and returns RADIOLIB_ERR_NONE, so RadioLib carries on:
          * Module::init() and the SX127x chip detection run regardless, and the
@@ -150,7 +175,7 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
          * The transfer is still refused. It simply fails the initialisation
          * rather than the process, and the startup path decides the exit code.
          */
-        if (_gpioStartupFailed && !_gpioOperational) {
+        if (_startupFailed && !_gpioOperational) {
             if (in)
                 memset(in, 0, len);
             return RADIOLIB_ERR_NONE;
@@ -225,11 +250,11 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
      * path calls pullUpDown, so the flags are always 0 -- which is what is
      * passed below. If a profile ever needs pulls, this is the place.
      *
-     * RadioLib 8 gives the HAL methods a status return. Every one here returns
-     * RADIOLIB_ERR_NONE: the failures are handled above (latched,
-     * fatal or zero-filled), and Module::init() stops at a non-OK init(), so an
-     * error code would skip the chip detection whose result the startup path
-     * reads together with the latch. */
+     * RadioLib 8 gives the HAL methods a status return. They return
+     * RADIOLIB_ERR_NONE, because the failures are handled above (latched,
+     * fatal or zero-filled); the exception is an SPI device that cannot be
+     * opened. Module::init() stops at that error, so RadioLib does not look for
+     * a chip, which takes ten seconds and more on an SX1262. */
 
     int16_t init() override {
         if (_ownGpioHandle >= 0)
@@ -241,13 +266,12 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
                     lguErrorText(handle));
             /* Deliberately do NOT store the negative result: a later init()
              * must really retry, and no read may ever run against it. */
-            _gpioStartupFailed = true;
+            _startupFailed = true;
             return RADIOLIB_ERR_NONE;
         }
 
         _ownGpioHandle = handle;
-        spiBegin();
-        return RADIOLIB_ERR_NONE;
+        return spiBegin();
     }
 
     int16_t term() override {
@@ -377,9 +401,9 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
             gpio_call_failed("lgGpioSetAlertsFunc (detach)", interruptNum, result);
     }
 
-    /* True until a GPIO operation failed during startup. The daemon checks
+    /* True until a GPIO operation or the SPI open failed during startup. The daemon checks
      * this after begin(), after installing the RX alert and before READY. */
-    bool gpio_startup_ok() const override { return !_gpioStartupFailed; }
+    bool gpio_startup_ok() const override { return !_startupFailed; }
 
     /* Called once the radio is fully up (begin + IRQ installed + RX armed).
      * From here a GPIO failure is loss of radio I/O integrity, not a
@@ -414,7 +438,7 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         if (_gpioOperational)
             fatal(why);
         fprintf(stderr, "[GPIO] startup error: %s\n", why);
-        _gpioStartupFailed = true;
+        _startupFailed = true;
     }
 
     /* Runtime fatal: every fatal in this HAL fires AFTER operation began -- a
@@ -441,7 +465,7 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
 
     int _ownGpioHandle = -1;
     uint8_t _ownGpioDevice;
-    bool _gpioStartupFailed = false;
+    bool _startupFailed = false;
     bool _gpioOperational = false;
 
     void open_lock() {

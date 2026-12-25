@@ -205,14 +205,15 @@ The unit sets `Restart=on-failure`, `RestartSec=2` and `RestartPreventExitStatus
 |---:|---|---|---|
 | `1` | — | genuine radio hardware failure (chip not found, transient init error) | yes |
 | `3` | `LORAHAM_EXIT_INSTANCE_BUSY` | same-band instance already running | no |
-| `4` | `LORAHAM_EXIT_LOCK_ERROR` | startup prerequisite unavailable — fail closed: lock infrastructure, GPIO, the Meshstick (absent, BUSY, no permission, not unique, no library) or a socket path over 107 bytes | no |
+| `4` | `LORAHAM_EXIT_LOCK_ERROR` | startup prerequisite unavailable — fail closed: lock infrastructure, GPIO, the SPI device, the Meshstick (absent, BUSY, no permission, not unique, no library) or a socket path over 107 bytes | no |
 | `5` | `LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR` | runtime radio-I/O fatal after operation began: SPI, the bus lock, or a GPIO call once the radio was live; on a USB stick only when the USB device list cannot be read, or with `--radio-error exit`: an I/O error with the stick still present, or a failed set-up after a replug (the default `retry` re-opens the stick instead; an unplugged stick is waited for, not an exit) | yes |
 
-Code `4` covers both startup prerequisites, because neither is fixed by trying again: an unusable
-lock directory or lock file, and a GPIO open or claim that fails during startup — `gpiochip0` that
-cannot be opened (wrong device, missing node, no permission) or a line held by a process outside
-this daemon's own pin locks. A wrongly wired or unpermitted box therefore stops with a diagnosis
-instead of restarting every two seconds forever.
+Code `4` covers the startup prerequisites, because none is fixed by trying again: an unusable lock
+directory or lock file, a GPIO open or claim that fails during startup — `gpiochip0` that cannot be
+opened (wrong device, missing node, no permission) or a line held by a process outside this daemon's
+own pin locks — and an SPI device (`/dev/spidev0.0` or `0.1`) that still cannot be opened after five
+seconds: SPI switched off, or no permission. A wrongly wired or unpermitted box therefore stops with
+a diagnosis instead of restarting every two seconds forever.
 
 Codes `3` and `4` are not fixed by restarting, so systemd does not restart-spin on them. Code `5`
 is deliberately distinct from `4`: a hard, non-`EINTR` `flock` failure on lock or unlock, a bus

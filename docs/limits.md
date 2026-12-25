@@ -318,6 +318,9 @@ an in-flight packet cannot outlive a stop request. See [Deployment](deployment.m
 at a 1 ms interval against a `CLOCK_MONOTONIC` deadline of `LORAHAM_SPI_LOCK_TIMEOUT_MS` (2000
 ms). Expiry is a controlled fatal; the daemon never proceeds unlocked.
 
+**SPI device.** At start the daemon tries to open `/dev/spidev0.0` (or `0.1`) for
+`LORAHAM_SPI_OPEN_WAIT_MS` (5000 ms), once every 200 ms, then stops with exit code `4`.
+
 **RX re-arm.** A failed re-arm must not leave a radio that reports ready but hears nothing.
 
 - At boot the check fails closed: a failed `startReceive()` marks the radio `FAILED` with the

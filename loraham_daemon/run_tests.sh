@@ -699,11 +699,12 @@ build_one_hal_gpio_failclosed_test() {
   # The real Sx127xDriver is linked in: the GPIO-open regression has to run
   # through RadioLib's own Module::init() and chip detection, because that is
   # where the defect lived -- a test that stops at hal.init() cannot see it.
+  # Further sources (the failclosed test's lora_init()) come as arguments.
   build_one_cpp_sources \
     "$out" \
     -I"$TEST_DIR/fakes" \
     "${radiolib_cflags[@]}" \
-    "$src" \
+    "$src" "${@:3}" \
     "$SCRIPT_DIR/sx127x_driver.cpp" \
     "$SCRIPT_DIR/hardware_profile.cpp" \
     "$SCRIPT_DIR/config_policy.cpp" \
@@ -1355,7 +1356,10 @@ build_tests() {
   build_one_cpp_sources "$TEST_DIR/test_rflog" "$TEST_DIR/test_rflog.cpp" "$SCRIPT_DIR/daemon_rflog.cpp"
   build_one_daemon_led_test "$TEST_DIR/test_daemon_led.cpp" "$TEST_DIR/test_daemon_led"
   build_one_locking_pihal_test "$TEST_DIR/test_locking_pihal.cpp" "$TEST_DIR/test_locking_pihal"
-  build_one_hal_gpio_failclosed_test "$TEST_DIR/test_hal_gpio_failclosed.cpp" "$TEST_DIR/test_hal_gpio_failclosed"
+  build_one_hal_gpio_failclosed_test "$TEST_DIR/test_hal_gpio_failclosed.cpp" "$TEST_DIR/test_hal_gpio_failclosed" \
+    "$SCRIPT_DIR/daemon_radio_init.cpp" "$SCRIPT_DIR/sx1262_driver.cpp" "$SCRIPT_DIR/daemon_band.cpp" \
+    "$SCRIPT_DIR/daemon_high_power_boot.cpp" "$SCRIPT_DIR/daemon_ocp_boot.cpp" "$SCRIPT_DIR/radio_health.cpp" \
+    "$SCRIPT_DIR/daemon_rx_rearm.cpp" "$SCRIPT_DIR/daemon_log.cpp" "$SCRIPT_DIR/daemon_timing.cpp" "$SCRIPT_DIR/daemon_stats.cpp"
   build_one_hal_gpio_failclosed_test "$TEST_DIR/test_spi_kernel_cs.cpp" "$TEST_DIR/test_spi_kernel_cs"
   build_one_hal_gpio_release_test "$TEST_DIR/test_hal_gpio_release.cpp" "$TEST_DIR/test_hal_gpio_release"
   build_one_instance_lock_test "$TEST_DIR/test_instance_lock.cpp" "$TEST_DIR/test_instance_lock"

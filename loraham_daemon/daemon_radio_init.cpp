@@ -183,13 +183,16 @@ void lora_init(void) {
     DaemonHalControl *hal = radio_controller.hal_ctl;
     bool startup_ok = false;
 
-    if (state != RADIOLIB_ERR_NONE) {
+    if (!hal->gpio_startup_ok()) {
+        /* Before the state: with a failed open every register reads 0, so the
+         * state and the wiring diagnosis would blame the module. */
+        printf("[%s] init FAILED: a GPIO, SPI or USB call failed at the start, "
+               "see the error line above\n", tag);
+        daemon_debug_band(tag, "begin() startup error, state %d", state);
+    } else if (state != RADIOLIB_ERR_NONE) {
         printf("[%s] init FAILED: %d\n", tag, state);
         hw_diagnose_begin_failure(radio_controller.mod.get(), tag, state);
         daemon_debug_band(tag, "begin() error %d", state);
-    } else if (!hal->gpio_startup_ok()) {
-        printf("[%s] init FAILED: GPIO startup error in begin()\n", tag);
-        daemon_debug_band(tag, "begin() GPIO startup error");
     } else {
         printf("[%s] init OK\n", tag);
         daemon_debug_ctx(tag, "radio configured");
@@ -235,8 +238,8 @@ void lora_init(void) {
         daemon_debug_band(tag, "RX start skipped");
     }
 
-    /* A startup GPIO failure is not a radio that deserves another try: the
-     * wiring, the permissions or a busy line are the same after every restart.
+    /* A startup GPIO, SPI or USB failure is not a radio that deserves another
+     * try: the wiring, the permissions or a busy line are the same after every restart.
      * Fold it into the same flag the unusable SPI lock uses, so
      * daemon_io_init() exits 4 (RestartPreventExitStatus) instead of 1, which
      * would restart-spin every two seconds forever. Checked here, after the
