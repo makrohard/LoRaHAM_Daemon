@@ -6,6 +6,8 @@
   log. The RF log file now gets them.
 - Chat showed and saved a garbled line when a sender was 19 characters long or a typed line 255: the field ran on
   into what followed. Both now end where they end.
+- Chat took control bytes and `|` in a received sender as they came: a line feed broke the line on the screen and
+  dropped the message from the saved history. Chat now shows such a byte as `.`.
 
 ## 1.8.0
 

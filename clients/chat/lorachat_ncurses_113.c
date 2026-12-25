@@ -711,6 +711,14 @@ void *receive_thread(void *arg) {
                 if (s_len > 0 && s_len < 20) {
                     strncpy(sender, call_start, s_len);
                     sender[s_len] = '\0';
+                    /* The sender comes from the air: a control byte would act on
+                       the screen and in the history file, a '|' would split the
+                       file's columns. Cleaned before the call list gets it. */
+                    for (int i = 0; i < s_len; i++) {
+                        unsigned char c = (unsigned char)sender[i];
+                        if (c < 32 || c == 127 || c == '|')
+                            sender[i] = '.';
+                    }
                     snprintf(call, sizeof(call), "%s", sender);
                 }
             }
