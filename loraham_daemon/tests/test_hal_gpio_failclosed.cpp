@@ -26,6 +26,7 @@
 
 #include "../locking_pihal.h"
 #include "../sx127x_driver.h"
+#include "../hardware_profile.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -67,6 +68,7 @@ struct FakeGpio {
     int  spi_open_result    = 11;
     int  spi_opens          = 0;
     bool spi_open_called    = false;
+    char chip_id            = 0;    /* what register 0x42 (RegVersion) answers */
 };
 
 FakeGpio g;
@@ -94,9 +96,10 @@ int lgTxPwm(int, int, float, float, int, int) { return 0; }
 
 int lgSpiOpen(int, int, int, int) { g.spi_opens++; g.spi_open_called = true; return g.spi_open_result; }
 int lgSpiClose(int)               { return 0; }
-int lgSpiXfer(int, const char *, char *rx, int count)
+int lgSpiXfer(int, const char *tx, char *rx, int count)
 {
     if (rx) memset(rx, 0, (size_t)count);
+    if (rx && tx && count == 2 && tx[0] == 0x42) rx[1] = g.chip_id;
     return count;
 }
 
@@ -478,6 +481,37 @@ static void test_gpio_failure_names_call_pin_and_error(void)
                                   "(pin 19: GPIO busy, -79)") != NULL, detail);
 }
 
+/* Runs body() in a child with stdout and stderr captured in out; returns the
+ * exit code, -1 when the child did not exit by itself. */
+static int run_captured_child(void (*body)(void), char *out, size_t outsz)
+{
+    int fds[2];
+    out[0] = '\0';
+    if (pipe(fds) != 0)
+        return -1;
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid == 0) {
+        close(fds[0]);
+        dup2(fds[1], 1);
+        dup2(fds[1], 2);
+        body();
+        fflush(NULL);
+        _exit(0);
+    }
+    close(fds[1]);
+    size_t n = 0;
+    ssize_t r;
+    while (n + 1 < outsz && (r = read(fds[0], out + n, outsz - 1 - n)) > 0)
+        n += (size_t)r;
+    out[n] = '\0';
+    close(fds[0]);
+    int status = 0;
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
+        return -1;
+    return WEXITSTATUS(status);
+}
+
 /*
  * A Pi without a usable SPI device (SPI switched off, or no right to open it):
  * the open fails, the first transfer of the radio's start ends the process.
@@ -530,6 +564,70 @@ static void test_spi_open_failure_names_the_device_and_the_remedy(void)
            strstr(err, "without an open SPI handle") == NULL, detail);
 }
 
+/*
+ * No SX127x behind the profile's pins: begin() fails, and one diagnosis line
+ * says whether nothing answers or another chip does. The diagnosis reads the
+ * chip once more, and RadioLib closed the HAL when it found none: that read
+ * must not count as a GPIO or SPI fault, or the daemon ends with another exit
+ * code than a missing chip has.
+ */
+static bool g_kernel_cs;
+
+static void begin_and_diagnose_without_sx127x(void)
+{
+    daemon_set_hardware_preset("loraham");
+    printf("profile %d\n", daemon_hardware_profile_resolve(433));
+
+    LockingPiHal hal(0, 2000000, 0, 0, fake_flock);
+    Module mod(&hal, g_kernel_cs ? RADIOLIB_NC : 8, 25, 5, 24);
+    Sx127xDriver driver(&mod, false);
+    RadioRfDefaults defaults{};
+    defaults.freq_mhz = 433.775f;
+    defaults.spreading_factor = 12;
+    defaults.bandwidth_khz = 125.0f;
+    defaults.sync_word = 0x12;
+    defaults.preamble_len = 8;
+    defaults.coding_rate = 5;
+    defaults.crc_on = true;
+    defaults.ldro = -1;
+    defaults.power_dbm = 17;
+
+    int state = driver.begin(&defaults);
+    sx127x_diagnose_begin_failure(&mod, "433", state);
+    printf("state=%d startup_ok=%d\n", state, hal.gpio_startup_ok());
+}
+
+static void test_missing_sx127x_is_diagnosed_and_no_gpio_fault(void)
+{
+    static const struct {
+        const char *name;
+        bool kernel_cs;
+        char id;
+        const char *says;
+    } T[] = {
+        { "no chip, chip select by GPIO", false, 0x00, "no answer on CS=BCM8" },
+        { "no chip, chip select by the kernel", true, 0x00, "no answer on CS=BCM8" },
+        { "another chip, chip select by GPIO", false, 0x24, "chip answers with ID 0x24" },
+        { "another chip, chip select by the kernel", true, 0x24, "chip answers with ID 0x24" },
+    };
+
+    for (const auto &e : T) {
+        reset_fake();
+        g.chip_id = e.id;
+        g_kernel_cs = e.kernel_cs;
+        char out[1500], detail[1700], want[60], name[120];
+        int rc = run_captured_child(begin_and_diagnose_without_sx127x, out, sizeof(out));
+        snprintf(detail, sizeof(detail), "exit %d, output: %s", rc, out);
+        snprintf(want, sizeof(want), "state=%d startup_ok=1\n", RADIOLIB_ERR_CHIP_NOT_FOUND);
+
+        snprintf(name, sizeof(name), "%s: the diagnosis says so", e.name);
+        expect(name, strstr(out, e.says) != NULL, detail);
+        snprintf(name, sizeof(name), "%s: no GPIO or SPI fault", e.name);
+        expect(name, rc == 0 && strstr(out, want) && !strstr(out, "startup error") && !strstr(out, "FATAL"),
+               detail);
+    }
+}
+
 int main(void)
 {
     test_read_error_is_not_a_level();
@@ -543,6 +641,7 @@ int main(void)
     test_a_failed_alert_clear_is_not_swallowed();
     test_gpio_failure_names_call_pin_and_error();
     test_spi_open_failure_names_the_device_and_the_remedy();
+    test_missing_sx127x_is_diagnosed_and_no_gpio_fault();
 
     printf("\nSummary: ok=%d fail=%d\n", g_ok, g_fail);
     return g_fail ? 1 : 0;

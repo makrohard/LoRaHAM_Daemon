@@ -434,7 +434,10 @@ int16_t Sx127xDriver::scanChannel()
 /* --- D8 diagnosis for a failed begin() ------------------------------------- */
 /*
  * The read goes through Module::SPIgetRegValue and thus inherits the SPI
- * flock and runs only after begin() already failed.
+ * flock and runs only after begin() already failed. RadioLib's begin() closes
+ * the HAL when it finds no chip (SX127x.cpp:33 at RadioLib 8.0.0), so the HAL
+ * is opened again for the read: on a closed one the read would count as a
+ * GPIO or SPI fault and change the exit code.
  */
 void sx127x_diagnose_begin_failure(Module *mod, const char *band, int state)
 {
@@ -445,7 +448,9 @@ void sx127x_diagnose_begin_failure(Module *mod, const char *band, int state)
              hw->cs, hw->irq, hw->rst, hw->gpio, hw->led_pin);
 
     if (state == RADIOLIB_ERR_CHIP_NOT_FOUND && mod) {
+        mod->init();
         int16_t ver = mod->SPIgetRegValue(0x42, 7, 0);
+        mod->term();
 
         if (ver <= 0 || ver == 0x00 || ver == 0xFF) {
             printf("[%s] diagnosis (profile %s): no answer on CS=BCM%d - module "

@@ -8,6 +8,8 @@
   until the queue had room. It now waits.
 - A Pi without a usable SPI device ended with a message about an SPI transfer. The log now names the device and what
   to do.
+- SX127x: with no radio module, or another one, the daemon ended with exit code `4` or `5` and could not name the chip.
+  It now ends with `1`, as documented; the systemd unit restarts that every two seconds.
 - Chat showed and saved a garbled line when a sender was 19 characters long or a typed line 255: the field ran on
   into what followed. Both now end where they end.
 - Chat took control bytes and `|` in a received sender as they came: a line feed broke the line on the screen and
