@@ -6,6 +6,8 @@
   log. The RF log file now gets them.
 - While the send queue was full and a raw DATA client had more to send, the daemon kept one processor core busy
   until the queue had room. It now waits.
+- SX1262: when the chip's signal for a finished channel check never came, nothing was sent any more. The check now
+  ends at a time limit, the send fails with `RADIO_ERROR`, and the log names the cause.
 - A Pi without a usable SPI device ended with a message about an SPI transfer. The log now names the device and what
   to do.
 - SX127x: with no radio module, or another one, the daemon ended with exit code `4` or `5` and could not name the chip.

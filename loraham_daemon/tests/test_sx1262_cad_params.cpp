@@ -12,8 +12,10 @@
  * to RadioLib (SF7, any bandwidth other than 125 kHz), and the table entry at
  * SF8..SF12 / BW 125 kHz.
  *
- * Uses only interfaces that predate the setters, so the same file runs against
- * the earlier sources (red-before).
+ * The scan's wait for the chip's CadDone signal: its limit at a fast and a slow
+ * setting, a signal that comes late but inside the limit, and a signal that
+ * never comes (the probe answers "unavailable", the chip is put to standby,
+ * RX is on again, and the log names what the chip's own flag shows).
  */
 
 #include "../config_dispatch.h"
@@ -22,6 +24,7 @@
 #include "../sx1262_driver.h"
 #include "fakes/sx126x_register_model.h"
 
+#include <chrono>
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -438,6 +441,188 @@ static void test_no_controller_refuses(void)
                 std::string("reply '") + buf + "'");
 }
 
+/* --- the wait for CadDone --------------------------------------------------- */
+
+/* The MANAGED probe with stdout captured: *out gets what it printed. */
+static RadioCadProbeResult probe_captured(Rig &rig, std::string *out)
+{
+    int p[2];
+    char buf[1024];
+
+    fflush(stdout);
+    int saved = dup(STDOUT_FILENO);
+    if (pipe(p) != 0 || dup2(p[1], STDOUT_FILENO) < 0) {
+        perror("pipe");
+        exit(1);
+    }
+    RadioCadProbeResult r = radio_cad_probe(&rig.ctrl);
+    fflush(stdout);
+    dup2(saved, STDOUT_FILENO);
+    close(saved);
+    close(p[1]);
+    out->clear();
+    for (ssize_t n; (n = read(p[0], buf, sizeof(buf))) > 0;)
+        out->append(buf, (size_t)n);
+    close(p[0]);
+    return r;
+}
+
+static std::string hex_ops(const std::string &ops)
+{
+    std::string s;
+    char b[8];
+
+    for (unsigned char c : ops) {
+        snprintf(b, sizeof(b), "%02X ", c);
+        s += b;
+    }
+    return s;
+}
+
+/* The limit is the floor where a scan is short and clear of the longest scan
+ * (16 symbols and one to decide) where it is long. */
+static void test_cad_limit_follows_sf_and_bandwidth(void)
+{
+    using namespace std::chrono;
+
+    const microseconds fast = sx1262_cad_deadline(7, 500.0f);
+    const microseconds slow = sx1262_cad_deadline(12, 7.8f);   /* 17 symbols take 8.93 s */
+
+    expect_true("limit at SF7 / 500 kHz: the 50 ms floor", fast == milliseconds(50),
+                std::to_string((long long)fast.count()) + " us");
+    expect_true("limit at SF12 / 7.8 kHz: twice the 8.93 s of the longest scan",
+                slow > milliseconds(17800) && slow < milliseconds(17900),
+                std::to_string((long long)slow.count()) + " us");
+}
+
+/* DIO1 rises after 60 reads of the line, at least 60 ms: later than the floor,
+ * far inside the 17.9 s of this setting. The scan still gives the chip's
+ * verdict. */
+static void test_late_cad_done_is_still_read(void)
+{
+    static const struct {
+        const char *name;
+        uint16_t irq;
+        RadioCadProbeStatus want;
+    } T[] = {
+        { "late CadDone: free", RADIOLIB_SX126X_IRQ_CAD_DONE, RADIO_CAD_PROBE_FREE },
+        { "late CadDone with CadDetected: busy",
+          RADIOLIB_SX126X_IRQ_CAD_DONE | RADIOLIB_SX126X_IRQ_CAD_DETECTED, RADIO_CAD_PROBE_BUSY },
+    };
+
+    for (const auto &e : T) {
+        Rig rig(12, 7.8f);
+        std::string out;
+
+        rig.model.irq_status = e.irq;
+        rig.model.irq_low_reads = 60;
+        RadioCadProbeResult r = probe_captured(rig, &out);
+        expect_true(e.name, r.scan_ran == 1 && r.status == e.want && rig.model.irq_low_reads == 0 && out.empty(),
+                    "status " + std::to_string((int)r.status) + ", LOW reads left " +
+                    std::to_string(rig.model.irq_low_reads) + ", printed '" + out + "'");
+    }
+}
+
+/* DIO1 never rises. The probe waits its limit, answers "unavailable", reads the
+ * chip's flags once and leaves the chip in standby; RX is switched on again
+ * after it; the one log line follows the chip's CadDone flag. */
+static void test_missing_cad_done_ends_at_the_limit(void)
+{
+    static const struct {
+        const char *name;
+        uint16_t irq;
+        const char *says, *says_not;
+    } T[] = {
+        { "no DIO1 signal, the chip's flag set", RADIOLIB_SX126X_IRQ_CAD_DONE, "DIO1", "did not finish" },
+        { "no DIO1 signal, the chip's flag clear", 0, "did not finish", "DIO1" },
+    };
+
+    for (const auto &e : T) {
+        Rig rig(7, 500.0f);                       /* the 50 ms floor */
+        std::string out, n = e.name;
+
+        const int irq_pin = rig.model.irq_high_pin;
+        rig.model.irq_high_pin = -1;
+        rig.model.irq_status = e.irq;
+        rig.model.forget_ops();
+        const auto t0 = std::chrono::steady_clock::now();
+        RadioCadProbeResult r = probe_captured(rig, &out);
+        const auto waited = std::chrono::steady_clock::now() - t0;
+
+        expect_true((n + ": the probe is unavailable").c_str(),
+                    r.scan_ran == 1 && r.status == RADIO_CAD_PROBE_UNAVAILABLE &&
+                    r.scan_state == RADIOLIB_ERR_RX_TIMEOUT,
+                    "status " + std::to_string((int)r.status) + ", scan state " + std::to_string(r.scan_state));
+        expect_true((n + ": it waited the limit").c_str(), waited >= std::chrono::milliseconds(50),
+                    std::to_string((long long)std::chrono::duration_cast<std::chrono::milliseconds>(waited).count()) + " ms");
+
+        /* After SetCad (C5): GetIrqStatus (12) once, then SetStandby (80), and
+         * SetRx (82) once the probe is over. */
+        const std::string after = rig.model.ops.substr(rig.model.ops.find('\xC5') + 1);
+        const size_t flags = after.find('\x12'), standby = after.find('\x80'), rx = after.find('\x82');
+        expect_true((n + ": flags read, then standby, then RX on again").c_str(),
+                    rig.model.ops.find('\xC5') != std::string::npos &&
+                    flags != std::string::npos && standby != std::string::npos && rx != std::string::npos &&
+                    flags < standby && standby < rx,
+                    "commands after SetCad: " + hex_ops(after));
+        expect_true((n + ": one log line that names the cause").c_str(),
+                    out.find(e.says) != std::string::npos && out.find(e.says_not) == std::string::npos &&
+                    out.find("50 ms") != std::string::npos && out.find('\n') == out.size() - 1,
+                    "printed '" + out + "'");
+
+        rig.model.irq_high_pin = irq_pin;          /* the signal is back */
+        rig.model.irq_status = RADIOLIB_SX126X_IRQ_CAD_DONE;
+        r = probe_captured(rig, &out);
+        expect_true((n + ": the next check gives its verdict again").c_str(),
+                    r.scan_ran == 1 && r.status == RADIO_CAD_PROBE_FREE && out.empty(),
+                    "status " + std::to_string((int)r.status) + ", printed '" + out + "'");
+    }
+}
+
+/* The scan itself puts the chip to standby at its limit; the caller's return to
+ * RX, which does so too, is not in this one. */
+static void test_missing_cad_done_leaves_the_chip_in_standby(void)
+{
+    Rig rig(7, 500.0f);
+
+    rig.model.irq_high_pin = -1;
+    rig.model.forget_ops();
+    const int16_t state = rig.ctrl.driver->scanChannel();
+    const std::string &ops = rig.model.ops;
+    const size_t cad = ops.find('\xC5');
+    expect_true("no DIO1 signal: the scan ends with the chip in standby",
+                state == RADIOLIB_ERR_RX_TIMEOUT && cad != std::string::npos &&
+                ops.find('\x80', cad) != std::string::npos && ops.find('\x82', cad) == std::string::npos,
+                "scan state " + std::to_string(state) + ", commands: " + hex_ops(ops));
+}
+
+/* GET CHANNEL with the signal missing: it answers, with no verdict. */
+static void test_missing_cad_done_get_channel_answers(void)
+{
+    Rig rig(7, 500.0f);
+
+    rig.model.irq_high_pin = -1;
+    rig.model.irq_status = 0;
+    const std::string r = rig.ask("GET CHANNEL");
+    expect_true("no DIO1 signal: GET CHANNEL answers UNAVAILABLE",
+                r.find(" CADSTATE=UNAVAILABLE ") != std::string::npos, "reply '" + r + "'");
+}
+
+/* A chip that refuses the start of the scan: its error comes back at once, no
+ * wait for a signal that cannot come. */
+static void test_refused_scan_start_is_returned(void)
+{
+    Rig rig(7, 500.0f);
+
+    rig.model.irq_high_pin = -1;
+    rig.model.status = RADIOLIB_SX126X_STATUS_CMD_FAILED;
+    const int16_t state = rig.ctrl.driver->scanChannel();
+    expect_true("a refused scan start: an error, not the limit's",
+                state < RADIOLIB_ERR_NONE && state != RADIOLIB_ERR_RX_TIMEOUT &&
+                state != RADIOLIB_CHANNEL_FREE && state != RADIOLIB_LORA_DETECTED,
+                "scan state " + std::to_string(state));
+}
+
 int main(void)
 {
     test_no_set_is_radiolib_default_bytes();
@@ -451,6 +636,12 @@ int main(void)
     test_settings_survive_reinit();
     test_status_dash_without_lora();
     test_no_controller_refuses();
+    test_cad_limit_follows_sf_and_bandwidth();
+    test_late_cad_done_is_still_read();
+    test_missing_cad_done_ends_at_the_limit();
+    test_missing_cad_done_leaves_the_chip_in_standby();
+    test_missing_cad_done_get_channel_answers();
+    test_refused_scan_start_is_returned();
 
     printf("\nSummary: ok=%d fail=%d\n", g_ok, g_fail);
     return g_fail == 0 ? 0 : 1;

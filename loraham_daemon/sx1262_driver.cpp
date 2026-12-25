@@ -2,6 +2,9 @@
 
 #include <stdio.h>
 
+#include <chrono>
+#include <thread>
+
 #include "config_policy.h"
 #include "driver_config_print.h"
 #include "config_value.h"
@@ -611,9 +614,42 @@ bool Sx1262Driver::loraSfBw(int *sf, float *bw_khz) const
     return true;
 }
 
+/* --- CAD deadline ----------------------------------------------------------- */
+/*
+ * How long scanChannel() waits for the chip's CadDone signal. The chip listens
+ * for at most 16 symbols (SET CADSYM) and needs about one more to decide:
+ *
+ *     deadline = 2 x 17 symbol times, floor 50 ms
+ *
+ * As in the SX127x driver the factor and the floor are an engineering choice:
+ * the deadline stops an endless wait on a chip whose signal never comes, it
+ * does not time the scan. The floor covers the chip's own start (oscillator)
+ * before the scan, which the formula does not count.
+ *
+ * Worked ends: SF7/500 kHz -> 8.7 ms, so the floor applies.
+ * SF12/7.8 kHz -> 17 symbols take 8.9 s, deadline about 17.9 s.
+ */
+std::chrono::microseconds sx1262_cad_deadline(int sf, float bw_khz)
+{
+    const std::chrono::microseconds floor = std::chrono::milliseconds(50);
+
+    if (sf < 5 || sf > 12 || !(bw_khz > 0.0f))   /* never shift or divide by a bad value */
+        return floor;
+
+    const double symbol_us = (double)(1u << sf) * 1000.0 / (double)bw_khz;
+    const std::chrono::microseconds deadline((long long)(2.0 * 17.0 * symbol_us));
+
+    return deadline > floor ? deadline : floor;
+}
+
 /* Exit mode, timeouts and IRQ flags/mask give the bytes RadioLib's no-argument
  * scanChannel() sends (SX126x.cpp:411-425 at RadioLib 8.0.0; setCad's
- * default exit mode is GOTO_STDBY): only the three parameters can differ. */
+ * default exit mode is GOTO_STDBY): only the three parameters can differ.
+ *
+ * The wait for CadDone is the driver's own: RadioLib's scanChannel() waits for
+ * the interrupt line without a limit (SX126x.cpp:436 at RadioLib 8.0.0), so a
+ * DIO1 signal that never arrives would hold the caller, and radio_mutex, for
+ * good. */
 int16_t Sx1262Driver::scanChannel()
 {
     ChannelScanConfig_t cfg = {
@@ -629,5 +665,44 @@ int16_t Sx1262Driver::scanChannel()
         },
     };
 
-    return radio_->scanChannel(cfg);
+    int16_t state = radio_->startChannelScan(cfg);
+
+    if (state != RADIOLIB_ERR_NONE)
+        return state;
+
+    const std::chrono::microseconds limit =
+        sx1262_cad_deadline(sf_.load(), bw_khz_.load());
+    const std::chrono::steady_clock::time_point deadline =
+        std::chrono::steady_clock::now() + limit;
+
+    for (;;) {
+        /* The line BEFORE the clock, every turn: a scan that ended while
+         * Linux had us descheduled is still read as its result. */
+        if (mod_->hal->digitalRead(mod_->getIrq()))
+            return radio_->getChannelScanResult();
+
+        if (std::chrono::steady_clock::now() >= deadline)
+            break;
+
+        /* A real sleep, not hal->yield(): see Sx127xDriver::scanChannel(). */
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    /* The chip's own flag tells the two causes apart. Either way the verdict
+     * is unknown, never FREE and never BUSY. */
+    const bool chip_done =
+        (radio_->getIrqFlags() & RADIOLIB_SX126X_IRQ_CAD_DONE) != 0;
+    const long long limit_ms = (long long)(limit.count() / 1000);
+
+    if (chip_done)
+        printf("[sx1262] channel check: the chip finished its scan, but its "
+               "DIO1 signal did not arrive within %lld ms: check the DIO1 "
+               "line and the --hw preset\n", limit_ms);
+    else
+        printf("[sx1262] channel check: the chip did not finish its scan "
+               "within %lld ms\n", limit_ms);
+
+    /* Leave CAD mode rather than abandon the chip in it. */
+    radio_->standby();
+    return RADIOLIB_ERR_RX_TIMEOUT;
 }

@@ -2,6 +2,7 @@
 #define LORAHAM_SX1262_DRIVER_H
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 
 #include <RadioLib.h>
@@ -66,9 +67,12 @@ public:
      * RX_DONE. See RadioDriver::rxProgress(). */
     RadioRxProgress rxProgress() override;
 
-    /* CAD with the parameters from setCadScanParams() through RadioLib's
-     * scanChannel(const ChannelScanConfig_t &); until the first call every
-     * field is RADIOLIB_SX126X_CAD_PARAM_DEFAULT, the no-argument scan. */
+    /* CAD with the parameters from setCadScanParams(), sent as RadioLib's
+     * scanChannel(const ChannelScanConfig_t &) sends them; until the first
+     * call every field is RADIOLIB_SX126X_CAD_PARAM_DEFAULT, the no-argument
+     * scan. The wait for the chip's CadDone signal ends at
+     * sx1262_cad_deadline(): then one log line, standby and
+     * RADIOLIB_ERR_RX_TIMEOUT. */
     int16_t scanChannel() override;
     void setCadScanParams(const RadioCadScanParams &params) override;
     bool loraSfBw(int *sf, float *bw_khz) const override;
@@ -99,6 +103,10 @@ private:
 
 RadioDriver *sx1262_driver_create(Module *mod, float tcxo_voltage,
                                   int txen_pin, int ocp_ma, bool high_power);
+
+/* The longest scanChannel() waits for CadDone at this LoRa SF and bandwidth
+ * (sx1262_driver.cpp: twice the longest scan, floor 50 ms). */
+std::chrono::microseconds sx1262_cad_deadline(int sf, float bw_khz);
 
 /*
  * D8 (SX126x): exactly one profile-aware diagnostic line for a failed

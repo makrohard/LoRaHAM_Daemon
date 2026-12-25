@@ -1808,7 +1808,7 @@ static void scenario_full_queue_no_spin(void)
     sleep_ms(1000);                                   /* no status poll in this second: a poll is an event too */
     size_t n1 = log_count(log, "[SOCKET] ");
     expect("FQ full queue, bytes waiting in an open and a closed client: fewer than 50 wake-ups in 1 s (" +
-           std::to_string(n1 - n0) + ")", n1 - n0 < 50);
+           std::to_string(n1 - n0) + ")", n0 > 0 && n1 - n0 < 50);   /* n0 > 0: the line counted exists */
     release("txdelay");
     uint64_t end = now_ms() + 30000;
     while (log_count(g_fake + "/log", " txpath ") < 19 && now_ms() < end)
@@ -1819,6 +1819,37 @@ static void scenario_full_queue_no_spin(void)
     expect("FQ the daemon still answers", wait_status(C, " TXQ=0 ", 3000));
     close(open_c);
     expect("FQ the daemon stops", term(pid) == 0);
+}
+
+/* A send in the default MANAGED mode on a chip whose channel check never ends
+ * (the fake raises no interrupt line and no CadDone flag): the send ends as a
+ * radio error, and the daemon still answers and stops. */
+static void scenario_channel_check_without_signal(void)
+{
+    reset_dirs();
+    std::string log = g_tmp + "/cs.log";
+    const std::string C = "loraconf868.sock";
+    bus("1-2 SERIAL01 1\n");
+    pid_t pid = start(mesh({}), log);
+    expect("CS READY", wait_status(C, "RADIO=READY", 8000));
+    expect("CS short channel check", conf(C, "SET SF=7 BW=500", "") == "OK");
+    int results = connect_to(C);
+    std::string ok;
+    if (write(results, "SET TXRESULT=1\n", 15) == 15)
+        for (int i = 0; i < 10 && ok != "OK"; i++)
+            ok = read_line(results, 1000);
+    expect("CS TXRESULT=1 on the CONF client", ok == "OK");
+    int fr = connect_to("lora868f.sock");
+    framed_tx(fr, "nosignal");
+    std::vector<int> r = framed_results(fr, 5000);
+    expect("CS the send ends with one TX_RESULT: RADIO_ERROR",
+           r.size() == 1 && r[0] == FRAMED_DATA_TX_STATUS_RADIO_ERROR);
+    expect("CS one log line names the channel check",
+           log_count(log, "[sx1262] channel check: the chip did not finish its scan within 50 ms") == 1);
+    expect("CS the send queue is empty and the daemon answers", wait_status(C, " TXQ=0 ", 3000));
+    close(fr);
+    close(results);
+    expect("CS the daemon stops", term(pid) == 0);
 }
 
 static void scenario_no_hotplug(void)
@@ -1947,6 +1978,7 @@ int main(int argc, char *argv[])
     scenario_no_hotplug();
     scenario_background_rflog();
     scenario_full_queue_no_spin();
+    scenario_channel_check_without_signal();
     scenario_pinedio_power();
     scenario_chat_keeps_power();
     }

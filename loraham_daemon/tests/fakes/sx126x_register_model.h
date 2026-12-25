@@ -38,6 +38,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <string>
+
 #include <RadioLib.h>
 
 class Sx126xRegisterModel : public RadioLibHal {
@@ -65,6 +67,8 @@ class Sx126xRegisterModel : public RadioLibHal {
     uint8_t cad_dio_irq[8];       /* the SetDioIrqParams in force at the last SetCadParams */
     int cad_params_count = 0;     /* SetCadParams commands since reset() */
     int irq_high_pin = -1;        /* the pin that reads HIGH; -1 = none */
+    int irq_low_reads = 0;        /* reads of that pin that still answer LOW first */
+    std::string ops;              /* every opcode in the order sent, since reset()/forget_ops() */
     uint16_t irq_status = 0;      /* what GetIrqStatus answers */
     /* The parameter bytes (after the opcode) of the last command per opcode,
      * capped at OP_BYTES_MAX, and their count. */
@@ -98,6 +102,8 @@ class Sx126xRegisterModel : public RadioLibHal {
         memset(dio_irq, 0, sizeof(dio_irq));
         memset(cad_dio_irq, 0, sizeof(cad_dio_irq));
         cad_params_count = 0;
+        irq_low_reads = 0;
+        ops.clear();
         memset(op_bytes, 0, sizeof(op_bytes));
         memset(op_len, 0, sizeof(op_len));
         attach_pin = -1;
@@ -119,6 +125,7 @@ class Sx126xRegisterModel : public RadioLibHal {
         memset(seen, 0, sizeof(seen));
         memset(op_bytes, 0, sizeof(op_bytes));
         memset(op_len, 0, sizeof(op_len));
+        ops.clear();
     }
 
     /* What GetPacketType answers next (RadioLib refuses LoRa setters off LoRa). */
@@ -132,7 +139,13 @@ class Sx126xRegisterModel : public RadioLibHal {
     void digitalWrite(uint32_t, uint32_t) override { }
     uint32_t digitalRead(uint32_t pin) override   /* BUSY low */
     {
-        return irq_high_pin >= 0 && pin == (uint32_t)irq_high_pin ? 1 : 0;
+        if (irq_high_pin < 0 || pin != (uint32_t)irq_high_pin)
+            return 0;
+        if (irq_low_reads > 0) {
+            irq_low_reads--;
+            return 0;
+        }
+        return 1;
     }
     void attachInterrupt(uint32_t pin, void (*)(void), uint32_t mode) override
     {
@@ -159,6 +172,7 @@ class Sx126xRegisterModel : public RadioLibHal {
 
         const uint8_t op = out[0];
         seen[op] = true;
+        ops.push_back((char)op);
         op_len[op] = (uint8_t)(len - 1 < OP_BYTES_MAX ? len - 1 : OP_BYTES_MAX);
         memcpy(op_bytes[op], out + 1, op_len[op]);
 

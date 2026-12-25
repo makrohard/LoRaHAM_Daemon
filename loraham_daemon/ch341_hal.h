@@ -124,10 +124,10 @@ class Ch341Hal : public RadioLibHal, public DaemonHalControl {
 
     uint32_t digitalRead(uint32_t pin) override
     {
-        /* After a latched loss the interrupt line reads HIGH: RadioLib's
-         * unbounded waits on it (SX126x::scanChannel() at RadioLib 8.0.0,
-         * SX126x.cpp:433-435, has no timeout) end at once, the next SPI call
-         * fails, and the TX worker lets go of radio_mutex for the teardown. */
+        /* After a latched loss the interrupt line reads HIGH: a wait on it
+         * (Sx1262Driver::scanChannel()) ends at once instead of running to
+         * its limit, the next SPI call fails, and the TX worker lets go of
+         * radio_mutex for the teardown. */
         if (_lost && pin != RADIOLIB_NC)
             return pin == _irq_pin.load() ? 1 : 0;
         if (pin == RADIOLIB_NC || !ready("digitalRead"))
