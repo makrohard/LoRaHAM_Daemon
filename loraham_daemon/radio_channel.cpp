@@ -49,7 +49,9 @@ static void radio_channel_reconcile_slots(ClientSlot *slots,
         if (!client_slot_has_client(&slots[i]))
             continue;
 
-        events = read_paused ? 0 : EVENT_LOOP_EVENT_READ;
+        events = 0;
+        if (!read_paused)
+            events |= EVENT_LOOP_EVENT_READ;
         if (client_output_queue_pending(&slots[i].output) > 0)
             events |= EVENT_LOOP_EVENT_WRITE;
         if (events == 0)
