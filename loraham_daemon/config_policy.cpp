@@ -71,10 +71,10 @@ bool config_policy_power_valid(int power)
  * PA_BOOST and anything below 2 to the RFO pin, which on these boards is not
  * the antenna path.
  *
- * SX127x, 18 and 19: refused with or without permission. The pinned RadioLib
- * checkOutputPower accepts 2..17 on PA_BOOST and exactly 20, and rejects 18
- * and 19 (an API boundary, not a silicon one); this daemon does not go around
- * the library, and refusing them here gives an early, specific error.
+ * SX127x, 18 and 19: refused with or without permission, and by this rule
+ * alone. The pinned RadioLib drives PA_BOOST at 2..17 and at 20; it takes 18
+ * and 19 without an error and writes the register value of 2 and 3 dBm
+ * (SX1278::setOutputPower: 0x70 | (power - 2) in seven bits).
  *
  * SX127x, 20: the datasheet's +20 dBm mode (RegPaDac 0x87, section 5.4.3),
  * restricted to a transmit duty cycle <= 1 %, VSWR <= 3:1 at the antenna port

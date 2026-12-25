@@ -64,12 +64,10 @@ static void test_lora_policy(void)
  * the antenna is on. POWER=0 did not mean "transmit quietly", it meant
  * "transmit into an unconnected pin", and the caller was told it worked.
  *
- * High end: RadioLib's checkOutputPower accepts 2..17 on PA_BOOST and
- * special-cases exactly 20, so 18 and 19 are rejected by the library itself and
- * were never reachable -- rejecting them here only makes the error early and
- * specific. 20 was reachable, via the PA_DAC-boosted path, and is dropped
- * deliberately: the datasheet restricts +20 dBm to duty cycle <= 1 %, VSWR
- * <= 3:1 and VDD 2.4-3.7 V, and this daemon has no duty-cycle governor.
+ * High end: RadioLib drives PA_BOOST at 2..17 and at 20. It takes 18 and 19
+ * without an error and sets 2 and 3 dBm, so this rule is what refuses them. 20
+ * needs --high-power: the datasheet restricts +20 dBm to duty cycle <= 1 %,
+ * VSWR <= 3:1 and VDD 2.4-3.7 V, and this daemon has no duty-cycle governor.
  *
  * SX1262 has one output path and no such restriction, so it keeps 0..20.
  */

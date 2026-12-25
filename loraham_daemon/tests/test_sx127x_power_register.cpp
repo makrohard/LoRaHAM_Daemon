@@ -190,19 +190,36 @@ static void test_without_permission_20_touches_no_register(void)
     expect_hex("no permission, FSK: OCP untouched", rig.model.peek(REG_OCP), OCP_100MA);
 }
 
-/* 18 and 19 never reach the chip, permission or not: RadioLib refuses them
- * before any register write, and the driver reports that. */
+/* 18 and 19 never reach the chip, even with the permission. The driver's own
+ * rule refuses them: RadioLib would report success and set 2 and 3 dBm, which
+ * shows in RegPaConfig only. */
 static void test_18_and_19_never_reach_the_chip(void)
 {
     Rig rig(true);
     RadioRfDefaults def = lora_defaults();
     expect_int("boot succeeds", rig.drv.begin(&def), RADIOLIB_ERR_NONE);
 
+    const uint8_t boot = rig.model.peek(REG_PA_CONFIG);
+
     rig.drv.applyLoraParam("t", "POWER", "18");
+    nl();
+    expect_hex("18: PA_CONFIG untouched", rig.model.peek(REG_PA_CONFIG), boot);
     rig.drv.applyLoraParam("t", "POWER", "19");
     nl();
+    expect_hex("19: PA_CONFIG untouched", rig.model.peek(REG_PA_CONFIG), boot);
     expect_hex("18/19: PA_DAC untouched", rig.model.peek(REG_PA_DAC), PA_DAC_ORDINARY);
     expect_hex("18/19: OCP untouched", rig.model.peek(REG_OCP), OCP_100MA);
+
+    expect_int("switch to FSK succeeds",
+               rig.drv.switchMode(RADIO_MODE_FSK, &def), RADIOLIB_ERR_NONE);
+    const uint8_t fsk = rig.model.peek(REG_PA_CONFIG);
+
+    rig.drv.applyFskParam("t", "POWER", "18");
+    nl();
+    expect_hex("FSK 18: PA_CONFIG untouched", rig.model.peek(REG_PA_CONFIG), fsk);
+    rig.drv.applyFskParam("t", "POWER", "19");
+    nl();
+    expect_hex("FSK 19: PA_CONFIG untouched", rig.model.peek(REG_PA_CONFIG), fsk);
 }
 
 /* A rejected write is a returned error, never a swallowed one, and there is
