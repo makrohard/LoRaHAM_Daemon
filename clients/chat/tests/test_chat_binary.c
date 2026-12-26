@@ -592,7 +592,8 @@ static int menu_keys(int master, const char *conf, const char *keys, const char 
 /* The config menu's five fields: Enter alone keeps the old value, blanks count
  * as nothing typed, a single '-' empties the path and only the path. A file
  * that already holds a blank own call gives the default call, never none. A
- * terminal that changes its size ends the typing: the old value stays. */
+ * terminal that changes its size ends the typing: the old value stays. With an
+ * empty path, from the menu or from the file, the packet goes to APRS. */
 static void scenario_menu_fields(void)
 {
     char dir[100], dpath[160], cpath[160], conf[160], buf[8192];
@@ -605,7 +606,8 @@ static void scenario_menu_fields(void)
     for (int blank_call = 0; blank_call < 2; blank_call++) {
         FILE *cf = fopen(conf, "w");
         if (cf) {
-            fprintf(cf, "CALL=%s\nPATH=WIDE1-1\nDEST=TESTDEST\nTX=433.800\nRX=433.850\n", blank_call ? "" : "OE1TEST");
+            fprintf(cf, "CALL=%s\nPATH=%s\nDEST=TESTDEST\nTX=%s\nRX=433.850\n", blank_call ? "" : "OE1TEST",
+                    blank_call ? "" : "WIDE1-1", blank_call ? "433.850" : "433.800");
             fclose(cf);
         }
         int master = -1;
@@ -627,6 +629,8 @@ static void scenario_menu_fields(void)
         if (blank_call) {
             expect("fields: a blank own call in the file: the menu saves the default call",
                    menu_keys(master, conf, "1", "Enter = alter Wert") && file_has(conf, "CALL=DL0XXX-10\n"));
+            expect("fields: an empty path in the file: the packet goes to APRS",
+                   write(master, "two\r", 4) == 4 && read_until(dfd, "DL0XXX-10>APRS::TESTDEST :two", buf, sizeof(buf), 5000));
         } else {
             expect("fields: Enter alone in each of the five keeps every value",
                    menu_keys(master, conf, "1\r2\r3\r4\r5", "Enter = alter Wert") &&
@@ -649,6 +653,10 @@ static void scenario_menu_fields(void)
             expect("fields: a typed value replaces the old one, '-' is an ordinary value elsewhere",
                    menu_keys(master, conf, "1oe2new\r3-\r4433.700\r5433.750", "Enter = alter Wert") &&
                    file_has(conf, "CALL=OE2NEW\nPATH=\nDEST=-\nTX=433.700\nRX=433.750\n"));
+            /* One frequency for both: a send then asks the CONF socket nothing. */
+            expect("fields: with an empty path the packet goes to APRS",
+                   menu_keys(master, conf, "4433.750", "Enter = alter Wert") && write(master, "one\r", 4) == 4 &&
+                   read_until(dfd, "OE2NEW>APRS::-        :one", buf, sizeof(buf), 5000));
         }
         end_child(pid);
         if (dfd >= 0)

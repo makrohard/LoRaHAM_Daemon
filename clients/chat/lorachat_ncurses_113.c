@@ -684,8 +684,9 @@ void send_aprs(const char *text) {
     unsigned char packet[1024];
     int len = 0;
     packet[len++] = 0x3c; packet[len++] = 0xff; packet[len++] = 0x01;
+    /* The header needs a destination, also without a digipeater. */
     len += sprintf((char*)&packet[len], "%s%s%s%s%s:%s",
-                   CALL_SIGN, CALL_SIGN_STOP, APRS_PATH, SEPERATOR, destination_callsign, text);
+                   CALL_SIGN, CALL_SIGN_STOP, APRS_PATH[0] ? APRS_PATH : "APRS", SEPERATOR, destination_callsign, text);
     /* MSG_NOSIGNAL: a closed daemon socket must not kill chat (SIGPIPE). */
     if (send(sock_fd, packet, len, MSG_NOSIGNAL) != len) {
         /* Not sent (an error or a short write): nothing to wait for. */

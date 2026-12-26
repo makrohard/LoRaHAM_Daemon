@@ -5,7 +5,8 @@ no headless mode.
 
 Settings live in `lorachat.conf` in the working directory — callsign, TX/RX frequency, APRS
 destination and path. The in-app `Ctrl-K` menu edits them and writes back to that file.
-In the menu, Enter alone keeps a field's old value, and a single `-` empties the path. A blank callsign is never saved.
+In the menu, Enter alone keeps a field's old value, and a single `-` empties the path: chat then sends to
+`APRS`, with no digipeater. A blank callsign is never saved.
 The file may also hold the other radio values chat sends to the daemon, one per line: `SF`, `BW`, `CR`, `CRC`,
 `PREAMBLE`, `SYNC` and `LDRO` (default: 12, 125, 5, 1, 8, 0x12 and AUTO). `Ctrl-K` does not edit them; it writes all
 seven into the file. Only the first word of a frequency or radio value counts, so a remark may follow it.
