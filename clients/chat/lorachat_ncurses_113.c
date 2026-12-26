@@ -309,9 +309,10 @@ void load_config() {
         if (!val) continue;
         *val = '\0'; val++;
         val[strcspn(val, "\r\n")] = 0;
-        /* A blank own call keeps the default: chat never sends without a call. */
-        if (strcmp(line, "CALL") == 0) { if (val[strspn(val, " ")]) strncpy(CALL_SIGN, val, 19); }
-        else if (strcmp(line, "PATH") == 0) strncpy(APRS_PATH, val, 29);
+        /* Of the own call and of the path only the first word counts. A blank own call keeps the
+           default: chat never sends without a call. A blank path is one: no digipeater. */
+        if (strcmp(line, "CALL") == 0) sscanf(val, "%19s", CALL_SIGN);
+        else if (strcmp(line, "PATH") == 0) { if (sscanf(val, "%29s", APRS_PATH) != 1) APRS_PATH[0] = '\0'; }
         else if (strcmp(line, "DEST") == 0) snprintf(destination_callsign, 10, "%-9s", val);
         /* Of a value for the SET only the first word counts; a blank one keeps the default. */
         else if (strcmp(line, "TX") == 0) sscanf(val, "%9s", TX_FREQ);
@@ -600,16 +601,13 @@ void setup_windows() {
     redraw_chat();
 }
 
-/* One field of the config menu: the typed value, at most `len` characters, into
- * `field`; 1 when it changed. Enter alone (or blanks) keeps the old value, and
+/* One field of the config menu: the first word typed, at most `len` characters,
+ * into `field`; 1 when there was one. Enter alone (or blanks) keeps the old value, and
  * so does a read that Enter did not end: the terminal changed its size, or its
  * screen is so low that the field's row is off it. */
 static int read_field(WINDOW *win, char *field, int len) {
     char b[32];
-    if (mvwgetnstr(win, 8, 14, b, len) != OK || b[strspn(b, " ")] == '\0')
-        return 0;
-    strcpy(field, b);
-    return 1;
+    return mvwgetnstr(win, 8, 14, b, len) == OK && sscanf(b, "%31s", field) == 1;
 }
 
 void open_config_menu() {

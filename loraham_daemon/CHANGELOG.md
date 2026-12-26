@@ -22,7 +22,8 @@
   The menu now opens there too.
 - In chat's config menu, Enter without typing emptied the field, the own call sign too. It now keeps the old value; a
   single `-` empties the path.
-- With an empty path chat sent packets without the destination an APRS header needs. They now go to `APRS`.
+- With an empty path chat sent packets without the destination an APRS header needs. They now go to `APRS`. A tab is
+  no longer taken as an own call sign, and a blank before a call sign is no longer sent.
 - A terminal that changed its size while a value was typed in chat's config menu made chat save the half-typed value.
   The old value now stays.
 

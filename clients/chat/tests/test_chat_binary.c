@@ -589,11 +589,12 @@ static int menu_keys(int master, const char *conf, const char *keys, const char 
     return 0;
 }
 
-/* The config menu's five fields: Enter alone keeps the old value, blanks count
- * as nothing typed, a single '-' empties the path and only the path. A file
- * that already holds a blank own call gives the default call, never none. A
- * terminal that changes its size ends the typing: the old value stays. With an
- * empty path, from the menu or from the file, the packet goes to APRS. */
+/* The config menu's five fields: Enter alone keeps the old value, blanks and
+ * tabs count as nothing typed and are left off before a value, a single '-'
+ * empties the path and only the path. A file that already holds a blank own
+ * call gives the default call, never none. A terminal that changes its size
+ * ends the typing: the old value stays. With an empty path, from the menu or
+ * from the file, the packet goes to APRS. */
 static void scenario_menu_fields(void)
 {
     char dir[100], dpath[160], cpath[160], conf[160], buf[8192];
@@ -606,7 +607,7 @@ static void scenario_menu_fields(void)
     for (int blank_call = 0; blank_call < 2; blank_call++) {
         FILE *cf = fopen(conf, "w");
         if (cf) {
-            fprintf(cf, "CALL=%s\nPATH=%s\nDEST=TESTDEST\nTX=%s\nRX=433.850\n", blank_call ? "" : "OE1TEST",
+            fprintf(cf, "CALL=%s\nPATH=%s\nDEST=TESTDEST\nTX=%s\nRX=433.850\n", blank_call ? " \t" : "OE1TEST",
                     blank_call ? "" : "WIDE1-1", blank_call ? "433.850" : "433.800");
             fclose(cf);
         }
@@ -635,7 +636,7 @@ static void scenario_menu_fields(void)
             expect("fields: Enter alone in each of the five keeps every value",
                    menu_keys(master, conf, "1\r2\r3\r4\r5", "Enter = alter Wert") &&
                    file_has(conf, "CALL=OE1TEST\nPATH=WIDE1-1\nDEST=TESTDEST\nTX=433.800\nRX=433.850\n"));
-            expect("fields: blanks keep the own call", menu_keys(master, conf, "1   ", "Enter = alter Wert") &&
+            expect("fields: blanks keep the own call", menu_keys(master, conf, "1 \t ", "Enter = alter Wert") &&
                    file_has(conf, "CALL=OE1TEST\n"));
             struct winsize wide = { .ws_row = 24, .ws_col = 100 };
             expect("fields: a half-typed own call is on the screen",
@@ -651,7 +652,7 @@ static void scenario_menu_fields(void)
             expect("fields: the path's prompt names the '-', and '-' empties the path",
                    menu_keys(master, conf, "2-", "- = leer") && file_has(conf, "\nPATH=\nDEST=TESTDEST\n"));
             expect("fields: a typed value replaces the old one, '-' is an ordinary value elsewhere",
-                   menu_keys(master, conf, "1oe2new\r3-\r4433.700\r5433.750", "Enter = alter Wert") &&
+                   menu_keys(master, conf, "1 oe2new\r3-\r4433.700\r5433.750", "Enter = alter Wert") &&
                    file_has(conf, "CALL=OE2NEW\nPATH=\nDEST=-\nTX=433.700\nRX=433.750\n"));
             /* One frequency for both: a send then asks the CONF socket nothing. */
             expect("fields: with an empty path the packet goes to APRS",

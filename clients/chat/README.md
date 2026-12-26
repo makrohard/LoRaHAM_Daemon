@@ -9,7 +9,8 @@ In the menu, Enter alone keeps a field's old value, and a single `-` empties the
 `APRS`, with no digipeater. A blank callsign is never saved.
 The file may also hold the other radio values chat sends to the daemon, one per line: `SF`, `BW`, `CR`, `CRC`,
 `PREAMBLE`, `SYNC` and `LDRO` (default: 12, 125, 5, 1, 8, 0x12 and AUTO). `Ctrl-K` does not edit them; it writes all
-seven into the file. Only the first word of a frequency or radio value counts, so a remark may follow it.
+seven into the file. Only the first word of the callsign, the path, a frequency or a radio value counts,
+so a remark may follow it.
 
     sudo apt install libncurses5-dev libncursesw5-dev -y
     gcc clients/chat/lorachat_ncurses_113.c -o loraham_chat -lncurses -lpthread
