@@ -346,6 +346,7 @@ static void test_lora_keeps_the_full_payload(void)
     expect_int("lora 255 bytes is sent", send_data_chunk(payload, 255, 0, &ctx),
                DAEMON_TX_OUTCOME_OK);
     expect_int("lora 255 reached the sender", sender.calls, 1);
+    expect_size("lora 255: the sender gets the full length", sender.len[0], 255);
 
     expect_int("lora 64 bytes is sent", send_data_chunk(payload, 64, 0, &ctx),
                DAEMON_TX_OUTCOME_OK);
@@ -413,6 +414,7 @@ static void test_txqueue_optin_path(void)
                0);
     expect_int("queue processed wait", wait_async_processed(1), 1);
     expect_int("queue sender calls", sender.calls, 1);
+    expect_size("queue sender gets the full length", sender.len[0], sizeof(payload));
     expect_int("queue frontdoor led untouched", g_led_set_count, 0);
     expect_size("queue stats tx ok from completion", ctrl.stats.tx_ok, 1);
     expect_size("queue stats tx busy", ctrl.stats.tx_busy, 0);
