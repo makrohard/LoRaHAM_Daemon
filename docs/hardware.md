@@ -168,10 +168,10 @@ What differs from a Pi board, and why:
   30 times a second (`platform_sleep(1000 / 30)` in libpinedio-usb.c), so an RX or TX-done event
   arrives up to about 33 ms later than on a GPIO edge.
 * **A lost stick is waited for.** Once the radio is up, a failed USB call sets `RADIO=UNPLUGGED` at
-  once (TX and `SET` are refused). After a 500 ms grace, on the next main-loop pass, the daemon decides: unplugged (a hotplug LEFT, or the
-  device is gone from the bus) → the radio is released, every socket and client stays, and the
-  daemon waits. When the same stick returns it is set up as at start, the applied RF configuration
-  is replayed, and `RADIO=READY`. Another stick is ignored with a log line. An I/O error with the
+  once (TX and `SET` are refused). A hotplug LEFT, or a stick missing from the bus 500 ms later, means
+  unplugged: the radio is released, every socket and client stays, and the daemon waits. When the same
+  stick returns it is set up as at start, the applied RF configuration is replayed, and `RADIO=READY`.
+  Another stick is ignored with a log line; with `--usb-port` any stick on that port is the right one. An I/O error with the
   stick still present, or a failed set-up after a replug, is retried or ends the daemon with exit `5`:
   [`--radio-error`](cli.md#options). Where libusb has no hotplug support the daemon says so at start
   and a lost stick exits `5`.
@@ -346,7 +346,8 @@ A pin value below zero means "not connected" and is passed to RadioLib as `RADIO
 
   It is `true` on every preset, Uputronics included although those boards do not route DIO1: the
   SX127x driver polls the latched `CadDone`/`CadDetected` bits in `RegIrqFlags`, so the verdict comes
-  off the chip. Every board reports `CADSCAN=1` and runs real listen-before-talk.
+  off the chip. So every board runs real listen-before-talk;
+  `CADSCAN=1` marks an answer that came from a scan.
 
   `CADRSSI` is the threshold of the **passive** mechanism: the `CAD=0/1` monitor, and the fallback of
   a profile that declares no trustworthy CAD.
@@ -362,8 +363,9 @@ A pin value below zero means "not connected" and is passed to RadioLib as `RADIO
   RadioLib writes a register only when its cache differs, so `begin()` alone need not correct a chip
   that survived the restart in an unexpected state.
 
-  A power cycle recovers it, and so does a **modem round trip**, which rewrites far more registers
-  than a repeated `begin()`:
+  A power cycle recovers it. On an `uputronics-ce1` board a **modem round trip** did too: it rewrites far
+  more registers than a repeated `begin()`. It also sets the band's defaults, so send your own `SET`
+  values again after it:
 
   ```
   SET MODE=FSK

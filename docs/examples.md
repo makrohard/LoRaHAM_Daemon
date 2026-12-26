@@ -271,7 +271,7 @@ Install Node if you want this one.
 
 ## Where to go next
 
-- Poll `GET CHANNEL NOSCAN` in a loop and plot `LIVERSSI` — a two-line spectrum monitor.
+- Poll `GET CHANNEL NOSCAN` in a loop and plot `LIVERSSI` — a two-line signal monitor.
 - Set `SET GETRSSI=1` and read the stream the CONF socket then pushes at about 10 Hz.
 - Open the framed socket and the CONF socket at once: transmit, and watch `TX=1` and `TX=0` arrive
   on CONF around your own transmission.

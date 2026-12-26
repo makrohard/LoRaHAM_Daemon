@@ -243,7 +243,7 @@ STATUS RADIO=READY TX=0 CAD=0 GETRSSI=0 TXRESULT=0 TXMODE=MANAGED TXQUEUE=1 TXQ=
 
 | Field | Meaning |
 |---|---|
-| `RADIO` | `READY`, `FAILED`, `UNINITIALIZED` or (USB stick presets, since 1.3.0) `UNPLUGGED`: the USB stick was lost after READY. Until a 500 ms grace has passed (it decides on the next main-loop pass after it) the daemon is still deciding whether it was unplugged (it then waits for it, every socket stays) or an I/O fault with the stick present (it then re-opens the stick, or exits `5`: [`--radio-error`](cli.md#options)); the log names which. Treat any value other than `READY` as not ready |
+| `RADIO` | `READY`, `FAILED`, `UNINITIALIZED` or (USB stick presets, since 1.3.0) `UNPLUGGED`: the USB stick was lost after READY. Until a hotplug LEFT, or for 500 ms without one, the daemon is still deciding whether it was unplugged (it then waits for it, every socket stays) or an I/O fault with the stick present (it then re-opens the stick, or exits `5`: [`--radio-error`](cli.md#options)); the log names which. Treat any value other than `READY` as not ready |
 | `TX` | `1` while a local transmit is in flight |
 | `CAD` | The published CAD broadcast latch. It reflects monitoring activity only — a transient TX or an on-demand CAD probe does not change it |
 | `GETRSSI` | Live-RSSI stream active |

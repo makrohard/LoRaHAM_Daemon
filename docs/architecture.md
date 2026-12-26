@@ -56,7 +56,7 @@ protocols stay in the clients.
 | Boot high-power permission | `daemon_high_power_boot.cpp`, `daemon_high_power_boot.h` | The `--high-power` boot flag: a bare, immutable per-process permission for `POWER=20` on SX127x and `21`–`22` on `meshstick-1262`; supplied to the CONFIG prevalidation at the `daemon_config_runtime.cpp` boundary, to both drivers at creation, and reported in `STATUS` |
 | Boot over-current limit | `daemon_ocp_boot.cpp`, `daemon_ocp_boot.h` | The `--ocp` boot slot: the values each chip family can represent, the default of 100 mA, and the startup notice |
 | RF log | `daemon_rflog.cpp`, `daemon_rflog.h` | The `--rflog` file: one line per RF frame, with its size limit and roll-over |
-| Log time stamps | `daemon_stdout_stamp.cpp`, `daemon_stdout_stamp.h` | The UTC time stamp at the start of every output line |
+| Log time stamps | `daemon_stdout_stamp.cpp`, `daemon_stdout_stamp.h` | The UTC time stamp at the start of every log line |
 
 The main loop is a single thread. Each iteration waits for socket events, processes the ready
 sockets, then polls the radio (RX drain plus the CAD, RSSI and stats monitoring ticks), then
@@ -73,7 +73,7 @@ Startup runs in this order:
    stop-signal handlers — before sockets, GPIO, SPI and radio setup, so a `SIGTERM` during the
    rest of startup still exits cleanly.
 4. Client slots and channel I/O are initialised, on a Pi board the GPIO pin locks are acquired and
-   the LED is claimed, the socket files are opened, with a USB stick preset the stick is selected and
+   the LED, where the board has one, is claimed, the socket files are opened, with a USB stick preset the stick is selected and
    opened, and the radio controller and RadioLib are brought up.
 5. The boot `--tx-mode`, `--cad-monitor` and `--cad-rssi` settings are applied, then the event backend is
    started and the polling loop begins.

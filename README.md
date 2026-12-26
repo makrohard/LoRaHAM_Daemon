@@ -20,7 +20,7 @@ preset whose wiring matches.
 ## Hardware
 
 * Raspberry Pi 3/4/5 and Zero 2 W with Raspberry Pi OS — or an x86 Linux PC with one of the USB sticks below
-* For a HAT: SPI enabled with the `spi0-0cs` overlay — [how](docs/hardware.md)
+* For a HAT: SPI enabled — [how](docs/hardware.md#raspberry-pi-spi-interface)
 * 433 MHz and 868 MHz, one daemon process per radio; 915 MHz untested
 
 <p>
