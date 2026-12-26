@@ -699,8 +699,8 @@ int16_t Sx1262Driver::scanChannel()
                "DIO1 signal did not arrive within %lld ms: check the DIO1 "
                "line and the --hw preset\n", limit_ms);
     else
-        printf("[sx1262] channel check: the chip did not finish its scan "
-               "within %lld ms\n", limit_ms);
+        printf("[sx1262] channel check: the chip did not report a "
+               "finished scan within %lld ms\n", limit_ms);
 
     /* Leave CAD mode rather than abandon the chip in it. */
     radio_->standby();

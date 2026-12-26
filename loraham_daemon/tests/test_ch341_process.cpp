@@ -1847,7 +1847,7 @@ static void scenario_channel_check_without_signal(void)
     expect("CS the send ends with one TX_RESULT: RADIO_ERROR",
            r.size() == 1 && r[0] == FRAMED_DATA_TX_STATUS_RADIO_ERROR);
     expect("CS one log line names the channel check",
-           log_count(log, "[sx1262] channel check: the chip did not finish its scan within 50 ms") == 1);
+           log_count(log, "[sx1262] channel check: the chip did not report a finished scan within 50 ms") == 1);
     expect("CS the send queue is empty and the daemon answers", wait_status(C, " TXQ=0 ", 3000));
     close(fr);
     close(results);

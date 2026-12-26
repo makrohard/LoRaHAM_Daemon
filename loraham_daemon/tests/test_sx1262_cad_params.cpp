@@ -533,8 +533,8 @@ static void test_missing_cad_done_ends_at_the_limit(void)
         uint16_t irq;
         const char *says, *says_not;
     } T[] = {
-        { "no DIO1 signal, the chip's flag set", RADIOLIB_SX126X_IRQ_CAD_DONE, "DIO1", "did not finish" },
-        { "no DIO1 signal, the chip's flag clear", 0, "did not finish", "DIO1" },
+        { "no DIO1 signal, the chip's flag set", RADIOLIB_SX126X_IRQ_CAD_DONE, "DIO1", "did not report" },
+        { "no DIO1 signal, the chip's flag clear", 0, "did not report", "DIO1" },
     };
 
     for (const auto &e : T) {
