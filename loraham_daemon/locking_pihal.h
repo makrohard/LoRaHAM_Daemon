@@ -164,9 +164,10 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
          * A GPIO or SPI open that already failed during startup must not be
          * turned into a RUNTIME fatal here.
          *
-         * init() latches the failure and returns RADIOLIB_ERR_NONE, so RadioLib carries on:
-         * Module::init() and the SX127x chip detection run regardless, and the
-         * detection's register read arrives at this guard. Exiting 5 from here
+         * For the GPIO chip init() latches the failure and returns
+         * RADIOLIB_ERR_NONE, so RadioLib carries on: Module::init() and the
+         * SX127x chip detection run regardless, and the detection's register
+         * read arrives at this guard. Exiting 5 from here
          * killed the process before lora_init() could inspect the latch and
          * choose the non-restartable 4 -- so a permanently mis-wired or
          * unpermitted box restarted every two seconds, which is precisely what
@@ -441,12 +442,11 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         _startupFailed = true;
     }
 
-    /* Runtime fatal: every fatal in this HAL fires AFTER operation began -- a
-     * transfer without the lock or without a handle, a bus error, a
-     * wedged-peer timeout, a hard un/lock failure, or a GPIO call that failed
-     * once the radio was live. Exit 5 — distinct from the startup
-     * prerequisite code 4 — so systemd's Restart=on-failure may restart, while
-     * codes 3/4 stay non-restartable.
+    /* Radio-I/O fatal: a transfer without the lock or without a handle, a bus
+     * error, a wedged-peer timeout or a hard un/lock failure, at the start too,
+     * or a GPIO call that failed once the radio was live. Exit 5 — distinct
+     * from the startup prerequisite code 4 — so systemd's Restart=on-failure
+     * may restart, while codes 3/4 stay non-restartable.
      *
      * The tag says RADIO and not SPI: GPIO failures come through here too, and
      * labelling those "[SPI] FATAL" sent operators looking at the wrong bus. */

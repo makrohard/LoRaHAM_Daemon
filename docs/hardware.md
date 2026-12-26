@@ -440,7 +440,7 @@ Conflicts are caught twice.
    advisory lock per pin it will drive, `gpio<N>.lock` in the trusted runtime lock directory, in
    ascending pin order. A pin already held fails the boot closed with
    `[GPIO] error: GPIO 6 already claimed by another process` and the process exits with
-   `LORAHAM_EXIT_LOCK_ERROR` (`4`), which is not restartable.
+   `LORAHAM_EXIT_LOCK_ERROR` (`4`); systemd does not restart it.
 2. By the kernel, since GPIO line claims are exclusive. A failed claim produces a profile-aware
    diagnosis line naming the BCM pin, the band and the function that pin has in this profile.
 

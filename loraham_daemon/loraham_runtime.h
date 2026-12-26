@@ -45,10 +45,10 @@
 #define LORAHAM_EXIT_LOCK_ERROR    4  /* STARTUP prerequisite failed: lock
                                         * infrastructure, a GPIO open/claim OR
                                         * the open of the SPI device. Fail
-                                        * closed, not restartable */
-#define LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR 5 /* runtime radio-I/O fatal after
-                                               * operation began: SPI, the bus
-                                               * lock, or a GPIO call once the
+                                        * closed; systemd does not restart */
+#define LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR 5 /* radio-I/O fatal: an SPI transfer
+                                               * or the bus lock, at the start
+                                               * too, or a GPIO call once the
                                                * radio was live. systemd MAY
                                                * restart (Restart=on-failure) */
 
