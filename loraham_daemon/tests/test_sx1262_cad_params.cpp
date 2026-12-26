@@ -560,10 +560,10 @@ static void test_missing_cad_done_ends_at_the_limit(void)
          * SetRx (82) once the probe is over. */
         const std::string after = rig.model.ops.substr(rig.model.ops.find('\xC5') + 1);
         const size_t flags = after.find('\x12'), standby = after.find('\x80'), rx = after.find('\x82');
-        expect_true((n + ": flags read, then standby, then RX on again").c_str(),
+        expect_true((n + ": flags read once, then standby, then RX on again").c_str(),
                     rig.model.ops.find('\xC5') != std::string::npos &&
                     flags != std::string::npos && standby != std::string::npos && rx != std::string::npos &&
-                    flags < standby && standby < rx,
+                    flags < standby && standby < rx && after.find('\x12', flags + 1) > standby,
                     "commands after SetCad: " + hex_ops(after));
         expect_true((n + ": one log line that names the cause").c_str(),
                     out.find(e.says) != std::string::npos && out.find(e.says_not) == std::string::npos &&
