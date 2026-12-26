@@ -45,7 +45,7 @@ RestartSec=2
 #       open/claim failure OR no SPI device (fail closed)     -> no restart
 #   5 = runtime radio-I/O fatal after operation began (SPI, the bus lock,
 #       or a GPIO call once the radio was live)              -> restart OK
-# 3/4 are not fixed by restarting; 5 (e.g. transient bus fault, wedged peer
+# systemd does not restart on 3/4; 5 (e.g. transient bus fault, wedged peer
 # that has since been power-cycled) legitimately benefits from a restart.
 RestartPreventExitStatus=3 4
 
