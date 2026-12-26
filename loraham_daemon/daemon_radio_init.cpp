@@ -55,7 +55,7 @@ static void hw_diagnose_begin_failure(Module *mod, const char *band, int state)
         return;
     }
 
-    sx127x_diagnose_begin_failure(mod, band, state);
+    sx127x_diagnose_begin_failure(mod, radio_controller.hal_ctl, band, state);
 }
 
 /* One warm-start note for wiring without a reset line: a daemon restart is a

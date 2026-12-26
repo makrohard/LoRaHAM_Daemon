@@ -6,6 +6,7 @@
 
 #include <RadioLib.h>
 
+#include "daemon_hal_control.h"
 #include "radio_driver.h"
 
 /* --- SX127x driver family -------------------------------------------------- */
@@ -158,6 +159,7 @@ RadioDriver *sx127x_driver_create(Module *mod, bool is_hf, bool high_power,
  * from "answers with an unexpected ID". This is a logging heuristic only; the
  * authoritative gate stays the begin() status and the fail-closed health path.
  */
-void sx127x_diagnose_begin_failure(Module *mod, const char *band, int state);
+void sx127x_diagnose_begin_failure(Module *mod, const DaemonHalControl *hal,
+                                   const char *band, int state);
 
 #endif

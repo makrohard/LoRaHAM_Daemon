@@ -75,6 +75,7 @@ struct FakeGpio {
     int  reads              = 0;
     int  output_claims      = 0;
     int  chip_opens         = 0;
+    int  chip_opens_good    = -1;   /* after n opens every further one fails; -1 = none does */
     int  spi_open_failures  = 0;    /* the next n opens fail; -1 = every one */
     int  spi_opens          = 0;
     int  spi_opens_good     = -1;   /* after n opens every further one fails; -1 = none does */
@@ -93,7 +94,15 @@ void reset_fake(void)
 
 extern "C" {
 
-int lgGpiochipOpen(int)                       { g.chip_opens++; return g.chip_open_result; }
+int lgGpiochipOpen(int)
+{
+    g.chip_opens++;
+    if (g.chip_opens_good == 0)
+        return -1;
+    if (g.chip_opens_good > 0)
+        g.chip_opens_good--;
+    return g.chip_open_result;
+}
 int lgGpiochipClose(int)                      { return 0; }
 int lgGpioClaimInput(int, int, int)           { return g.claim_input_result; }
 int lgGpioClaimOutput(int, int, int, int)     { g.output_claims++; return g.claim_output_result; }
@@ -676,7 +685,7 @@ static void begin_and_diagnose_without_sx127x(void)
     defaults.power_dbm = 17;
 
     int state = driver.begin(&defaults);
-    sx127x_diagnose_begin_failure(&mod, "433", state);
+    sx127x_diagnose_begin_failure(&mod, &hal, "433", state);
     printf("state=%d startup_ok=%d\n", state, hal.gpio_startup_ok());
 }
 
@@ -725,6 +734,19 @@ static void test_diagnosis_without_the_spi_device_blames_no_module(void)
            detail);
 }
 
+/* The same when the GPIO chip does not open again. */
+static void test_diagnosis_without_the_gpio_chip_blames_no_module(void)
+{
+    reset_fake();
+    g.chip_opens_good = 1;
+    char out[1500], detail[1700];
+    int rc = run_captured_child(begin_and_diagnose_without_sx127x, out, sizeof(out));
+    snprintf(detail, sizeof(detail), "exit %d, output: %s", rc, out);
+    expect("no chip, then no GPIO chip: the diagnosis does not blame the module",
+           rc == 0 && strstr(out, "diagnosis") && strstr(out, "lgGpiochipOpen failed") && !strstr(out, "module missing"),
+           detail);
+}
+
 int main(void)
 {
     test_read_error_is_not_a_level();
@@ -742,6 +764,7 @@ int main(void)
     test_spi_open_failure_while_operational_is_fatal();
     test_missing_sx127x_is_diagnosed_and_no_gpio_fault();
     test_diagnosis_without_the_spi_device_blames_no_module();
+    test_diagnosis_without_the_gpio_chip_blames_no_module();
 
     printf("\nSummary: ok=%d fail=%d\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
