@@ -5,8 +5,9 @@
  * given.
  *   - a sender that fills its field (19 characters) ends where it ends, in
  *     memory and in the file; a text that fills its field (255 characters)
- *     does so in memory. The stack is filled with 'Z' before each call: a
- *     field without its end mark would run on into those bytes.
+ *     does so in memory. The runner compiles this test with
+ *     -ftrivial-auto-var-init=pattern: a field without its end mark would run on
+ *     into the pattern.
  *   - a received sender with control bytes or the file's column mark '|' is
  *     cleaned before it reaches the call list, the history and the file: the
  *     file keeps one line per message with the sender in its own column, and
@@ -26,14 +27,6 @@ static void expect(const char *name, int cond)
         g_fail++;
         printf("[FAIL] %s\n", name);
     }
-}
-
-/* Leaves 'Z' in the stack space the next call's frame will use. */
-static __attribute__((noinline)) void dirty_stack(void)
-{
-    volatile char fill[8192];
-    for (size_t i = 0; i < sizeof(fill); i++)
-        fill[i] = 'Z';
 }
 
 /* Line number `index` (from 0) of the history file, without its line feed. */
@@ -63,7 +56,6 @@ static void full_fields_end_where_they_end(void)
     text255[sizeof(text255) - 1] = '\0';
 
     history_count = 0;
-    dirty_stack();
     add_to_history(sender19, "hello", 3);
     expect("a 19-character sender is kept as it is",
            strcmp(chat_history[0].sender, sender19) == 0);
@@ -72,7 +64,6 @@ static void full_fields_end_where_they_end(void)
     expect("the history file holds that sender and text, nothing more",
            file_line(0, line, sizeof(line)) && strcmp(line, want) == 0);
 
-    dirty_stack();
     add_to_history("Ich", text255, 2);
     expect("a 255-character text is kept as it is",
            strcmp(chat_history[1].text, text255) == 0);
