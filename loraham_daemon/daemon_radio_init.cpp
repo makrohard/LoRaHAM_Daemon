@@ -238,8 +238,9 @@ void lora_init(void) {
         daemon_debug_band(tag, "RX start skipped");
     }
 
-    /* A startup GPIO, SPI or USB failure (wiring, permissions, a busy line) is
-     * seldom gone after two seconds.
+    /* A failed GPIO or USB call of the start, or an SPI device that does not
+     * open (wiring, permissions, a busy line), is seldom gone after two
+     * seconds.
      * Fold it into the same flag the unusable SPI lock uses, so
      * daemon_io_init() exits 4 (RestartPreventExitStatus) instead of 1, which
      * would restart-spin every two seconds forever. Checked here, after the
