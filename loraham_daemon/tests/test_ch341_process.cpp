@@ -1799,7 +1799,11 @@ static void scenario_full_queue_no_spin(void)
     write_text(g_fake + "/txdelay", "1\n");           /* the first TX is held at the chip: the queue stays full */
     int open_c = connect_to("lora868.sock");
     int closed_c = connect_to("lora868.sock");
-    std::string nine(9 * 255, 'A'), ten(10 * 255, 'B');   /* the queue takes 8 chunks: both clients have more */
+    std::string nine(9 * 255, '-'), ten(10 * 255, '-');   /* the queue takes 8 chunks: both clients have more */
+    for (int i = 0; i < 9; i++)
+        nine[i * 255] = (char)('A' + i);              /* each chunk starts with a letter of its own */
+    for (int i = 0; i < 10; i++)
+        ten[i * 255] = (char)('a' + i);
     bool wrote = write(open_c, nine.data(), nine.size()) == (ssize_t)nine.size() &&
                  write(closed_c, ten.data(), ten.size()) == (ssize_t)ten.size();
     close(closed_c);
@@ -1816,8 +1820,12 @@ static void scenario_full_queue_no_spin(void)
     while (log_count(g_fake + "/log", " txpath ") < 19 && now_ms() < end)
         sleep_ms(100);
     sleep_ms(700);                                    /* room for one TX more than there should be */
-    expect("FQ every chunk of both clients reaches the chip, once",
-           log_count(g_fake + "/log", " txpath ") == 19);
+    std::string from_open, from_closed;               /* the first letters of the packets sent, by client */
+    const std::string sent = read_text(g_fake + "/log"), mark = " txpath 1-2 ";
+    for (size_t at = 0; (at = sent.find(mark, at)) != std::string::npos; at += mark.size())
+        (isupper((unsigned char)sent[at + mark.size()]) ? from_open : from_closed) += sent[at + mark.size()];
+    expect("FQ every chunk of both clients reaches the chip, once and in its order (" + from_open + " " + from_closed + ")",
+           from_open == "ABCDEFGHI" && from_closed == "abcdefghij");
     expect("FQ the daemon still answers", wait_status(C, " TXQ=0 ", 3000));
     close(open_c);
     expect("FQ the daemon stops", term(pid) == 0);

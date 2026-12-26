@@ -26,7 +26,8 @@
  * Held = entered/release: the step logs its marker, then waits until the test
  * removes the control file (the release); the test changes the bus before it
  * releases. 20 s is only a watchdog: then "holdtimeout <file>" is logged.
- * $DIR/txdelay: the next SetCad/SetTx logs "txpath" and is held there; after
+ * $DIR/txdelay: the next SetCad/SetTx logs "txpath", the port and the first
+ * byte of the packet, and is held there; after
  * the release the request sees the bus as it is then (a fresh read) and logs
  * "txrelease <port> gone|present", so an unplug made while it was held fails
  * that very request.
@@ -72,6 +73,7 @@ typedef struct {
 struct loraham_ch341 {
     stick s;
     int lockfd;
+    char tx_first;                                /* the first byte of the packet written last */
     int rx_seen;
     uint8_t *regs;
     uint8_t packet_type;
@@ -305,7 +307,9 @@ int loraham_ch341_transceive(loraham_ch341 *d, const uint8_t *out, uint8_t *in, 
         if (len > 1)
             in[1] = 0x22;                         /* STBY_RC, no error */
     }
-    if (op == 0x0D && len > 3) {                  /* WriteRegister */
+    if (op == 0x0E && len > 2) {                  /* WriteBuffer: after the offset, the packet */
+        d->tx_first = (char)(out[2] > ' ' && out[2] < 127 ? out[2] : '.');
+    } else if (op == 0x0D && len > 3) {           /* WriteRegister */
         uint16_t a = (uint16_t)((out[1] << 8) | out[2]);
         for (uint32_t i = 3; i < len; i++)
             d->regs[a++] = out[i];
@@ -343,10 +347,12 @@ int loraham_ch341_transceive(loraham_ch341 *d, const uint8_t *out, uint8_t *in, 
     } else if (op == 0x82) {                      /* SetRx */
         d->rx_seen = 1;
     } else if (op == 0xC5 || op == 0x83) {        /* SetCad / SetTx: a TX is in flight */
+        char tx[sizeof(d->s.port) + 2];
+        snprintf(tx, sizeof(tx), "%s %c", d->s.port, d->tx_first ? d->tx_first : '-');
         if (!file_exists("txdelay")) {
-            logline("txpath %s", d->s.port);
+            logline("txpath %s", tx);
         } else {
-            hold("txdelay", "txpath %s", d->s.port);
+            hold("txdelay", "txpath %s", tx);
             stick now[MAXS];
             int n = read_bus(now), there = 0;
             for (int i = 0; i < n; i++)
