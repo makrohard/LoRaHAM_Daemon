@@ -612,7 +612,7 @@ static void scenario_menu_fields(void)
         FILE *cf = fopen(conf, "w");
         if (cf) {
             fprintf(cf, "CALL=%s\nPATH=%s\nDEST=TESTDEST\nTX=%s\nRX=433.850\n", blank_call ? " \t" : "OE1TEST",
-                    blank_call ? "" : "WIDE1-1", blank_call ? "433.850" : "433.800");
+                    blank_call ? " \t" : "WIDE1-1 a remark", blank_call ? "433.850" : "433.800");
             fclose(cf);
         }
         int master = -1;
@@ -634,7 +634,7 @@ static void scenario_menu_fields(void)
         if (blank_call) {
             expect("fields: a blank own call in the file: the menu saves the default call",
                    menu_keys(master, conf, "1", "Enter = alter Wert") && file_has(conf, "CALL=DL0XXX-10\n"));
-            expect("fields: an empty path in the file: the packet goes to APRS",
+            expect("fields: only blanks as the path in the file: the packet goes to APRS",
                    write(master, "two\r", 4) == 4 && read_until(dfd, "DL0XXX-10>APRS::TESTDEST :two", buf, sizeof(buf), 5000));
         } else {
             expect("fields: Enter alone in each of the five keeps every value",
