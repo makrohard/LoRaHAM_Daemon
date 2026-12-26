@@ -56,7 +56,7 @@ protocols stay in the clients.
 | Boot high-power permission | `daemon_high_power_boot.cpp`, `daemon_high_power_boot.h` | The `--high-power` boot flag: a bare, immutable per-process permission for `POWER=20` on SX127x and `21`–`22` on `meshstick-1262`; supplied to the CONFIG prevalidation at the `daemon_config_runtime.cpp` boundary, to both drivers at creation, and reported in `STATUS` |
 | Boot over-current limit | `daemon_ocp_boot.cpp`, `daemon_ocp_boot.h` | The `--ocp` boot slot: the values each chip family can represent, the default of 100 mA, and the startup notice |
 | RF log | `daemon_rflog.cpp`, `daemon_rflog.h` | The `--rflog` file: one line per RF frame, with its size limit and roll-over |
-| Log time stamps | `daemon_stdout_stamp.cpp`, `daemon_stdout_stamp.h` | The UTC time stamp at the start of every log line |
+| Log time stamps | `daemon_stdout_stamp.cpp`, `daemon_stdout_stamp.h` | The UTC time stamp at the start of every log line from the version line on |
 
 The main loop is a single thread. Each iteration waits for socket events, processes the ready
 sockets, then polls the radio (RX drain plus the CAD, RSSI and stats monitoring ticks), then
@@ -90,12 +90,12 @@ After the command line, these conditions are fatal at startup:
 | The selected radio does not become ready | Cleans up, then exits `4` on a boot lock-infrastructure failure or when the GPIO chip or the SPI device cannot be used, otherwise `EXIT_FAILURE` |
 | Event-loop setup fails | Runs the shutdown cleanup, exits `EXIT_FAILURE` |
 
-Every log line, on stdout **and** stderr, begins with a UTC timestamp in the same format the RF log
-uses — `2026-09-16T08:22:31.003Z `. A line is often built from several `printf` calls (the CONFIG
-apply prints one coloured fragment per key; the pin-lock line prints one call per pin), so the
-stamping is done by a stream wrapper that accumulates until the newline rather than per call, with
-a per-thread buffer so concurrent writers cannot splice their half-lines together. It is installed
-after any redirection, so background mode is stamped too.
+Every log line from the version line on, on stdout **and** stderr, begins with a UTC timestamp in
+the same format the RF log uses — `2026-09-16T08:22:31.003Z `. A line is often built from several
+`printf` calls (the CONFIG apply prints one coloured fragment per key; the pin-lock line prints one
+call per pin), so the stamping is done by a stream wrapper that accumulates until the newline rather
+than per call, with a per-thread buffer so concurrent writers cannot splice their half-lines
+together. It is installed after any redirection, so background mode is stamped too.
 
 Normal logs report the active radio once during startup, as `[Daemon] active radios: <tag>`
 (or `none`). Debug logs (`--debug`) additionally carry the selected-radio decisions

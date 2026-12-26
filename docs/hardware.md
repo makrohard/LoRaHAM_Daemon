@@ -346,7 +346,7 @@ A pin value below zero means "not connected" and is passed to RadioLib as `RADIO
 
   It is `true` on every preset, Uputronics included although those boards do not route DIO1: the
   SX127x driver polls the latched `CadDone`/`CadDetected` bits in `RegIrqFlags`, so the verdict comes
-  off the chip. So every board runs real listen-before-talk;
+  off the chip. So every preset has active CAD for listen-before-talk (`TXMODE=MANAGED`, LoRa only);
   `CADSCAN=1` marks an answer that came from a scan.
 
   `CADRSSI` is the threshold of the **passive** mechanism: the `CAD=0/1` monitor, and the fallback of
