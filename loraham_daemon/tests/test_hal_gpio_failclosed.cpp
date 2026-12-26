@@ -77,6 +77,7 @@ struct FakeGpio {
     int  chip_opens         = 0;
     int  spi_open_failures  = 0;    /* the next n opens fail; -1 = every one */
     int  spi_opens          = 0;
+    int  spi_opens_good     = -1;   /* after n opens every further one fails; -1 = none does */
     bool spi_open_called    = false;
     char chip_id            = 0;    /* what register 0x42 (RegVersion) answers */
 };
@@ -108,6 +109,10 @@ int lgSpiOpen(int, int, int, int)
 {
     g.spi_opens++;
     g.spi_open_called = true;
+    if (g.spi_opens_good == 0)
+        return -1;
+    if (g.spi_opens_good > 0)
+        g.spi_opens_good--;
     if (g.spi_open_failures == 0)
         return 11;
     if (g.spi_open_failures > 0)
@@ -706,6 +711,20 @@ static void test_missing_sx127x_is_diagnosed_and_no_gpio_fault(void)
     }
 }
 
+/* The SPI device does not open again for that read: nothing was read, so
+ * nothing is said about the module. */
+static void test_diagnosis_without_the_spi_device_blames_no_module(void)
+{
+    reset_fake();
+    g.spi_opens_good = 1;
+    char out[1500], detail[1700];
+    int rc = run_captured_child(begin_and_diagnose_without_sx127x, out, sizeof(out));
+    snprintf(detail, sizeof(detail), "exit %d, output: %s", rc, out);
+    expect("no chip, then no SPI device: the diagnosis does not blame the module",
+           rc == 0 && strstr(out, "diagnosis") && strstr(out, "could not be opened") && !strstr(out, "module missing"),
+           detail);
+}
+
 int main(void)
 {
     test_read_error_is_not_a_level();
@@ -722,6 +741,7 @@ int main(void)
     test_no_spi_device_is_a_startup_failure_that_names_it();
     test_spi_open_failure_while_operational_is_fatal();
     test_missing_sx127x_is_diagnosed_and_no_gpio_fault();
+    test_diagnosis_without_the_spi_device_blames_no_module();
 
     printf("\nSummary: ok=%d fail=%d\n", g_ok, g_fail);
     return g_fail ? 1 : 0;

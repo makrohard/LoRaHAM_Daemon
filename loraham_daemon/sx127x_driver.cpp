@@ -437,7 +437,8 @@ int16_t Sx127xDriver::scanChannel()
  * flock and runs only after begin() already failed. RadioLib's begin() closes
  * the HAL when it finds no chip (SX127x.cpp:33 at RadioLib 8.0.0), so the HAL
  * is opened again for the read: on a closed one the read would count as a
- * GPIO or SPI fault and change the exit code.
+ * GPIO or SPI fault and change the exit code. An SPI device that does not open
+ * again says nothing about the module.
  */
 void sx127x_diagnose_begin_failure(Module *mod, const char *band, int state)
 {
@@ -447,8 +448,7 @@ void sx127x_diagnose_begin_failure(Module *mod, const char *band, int state)
     snprintf(pins, sizeof(pins), "CS=%d DIO0=%d RST=%d DIO1=%d LED=%d",
              hw->cs, hw->irq, hw->rst, hw->gpio, hw->led_pin);
 
-    if (state == RADIOLIB_ERR_CHIP_NOT_FOUND && mod) {
-        mod->init();
+    if (state == RADIOLIB_ERR_CHIP_NOT_FOUND && mod && mod->init() == RADIOLIB_ERR_NONE) {
         int16_t ver = mod->SPIgetRegValue(0x42, 7, 0);
         mod->term();
 
