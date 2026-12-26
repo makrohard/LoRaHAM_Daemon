@@ -551,16 +551,20 @@ static void scenario_menu_in_a_small_terminal(void)
     expect("small terminal: the open menu is idle, under 10 % of one CPU",
            t0 >= 0 && t1 >= 0 && (t1 - t0) * 10 < hz);
     struct winsize low = { .ws_row = 8, .ws_col = 40 };
-    if (ioctl(master, TIOCSWINSZ, &low) != 0) { }
+    /* Esc, then Ctrl-K: the next menu is opened at 8 rows. Each file is removed first: what is found is new. */
+    expect("small terminal: Esc closes the menu when the terminal has 8 rows",
+           unlink(conf) == 0 && ioctl(master, TIOCSWINSZ, &low) == 0 && write(master, "\033", 1) == 1 &&
+           wait_file(conf, "\nLDRO=", 5000));
     read_until(master, "\001never\001", buf, sizeof(buf), 300);
-    if (write(master, "\033", 1) != 1) { }        /* Esc: the next menu is opened at 8 rows */
-    read_until(master, "\001never\001", buf, sizeof(buf), 1500);
-    if (write(master, "\0133", 2) != 2) { }       /* Ctrl-K, the destination call */
+    expect("small terminal: the menu opens at 8 rows",
+           unlink(conf) == 0 && write(master, "\013", 1) == 1 &&
+           read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000) && write(master, "3", 1) == 1);
     read_until(master, "\001never\001", buf, sizeof(buf), 500);
     if (write(master, "\033", 1) != 1) { }        /* Esc */
     expect("small terminal: Esc closes the menu, chat is drawn again",
            read_until(master, "LoRaHAM_Pi Chat", buf, sizeof(buf), 5000));
-    expect("small terminal: at 8 rows the destination call keeps its value", file_has(conf, "DEST=TESTDEST\n"));
+    expect("small terminal: at 8 rows the destination call keeps its value",
+           wait_file(conf, "\nLDRO=", 5000) && file_has(conf, "DEST=TESTDEST\n"));
     end_child(pid);
     if (dfd >= 0)
         close(dfd);
