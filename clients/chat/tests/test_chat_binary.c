@@ -554,17 +554,16 @@ static void scenario_menu_in_a_small_terminal(void)
     /* Esc, then Ctrl-K: the next menu is opened at 8 rows. Each file is removed first: what is found is new. */
     expect("small terminal: Esc closes the menu when the terminal has 8 rows",
            unlink(conf) == 0 && ioctl(master, TIOCSWINSZ, &low) == 0 && write(master, "\033", 1) == 1 &&
-           wait_file(conf, "\nLDRO=", 5000));
+           wait_file(conf, "\nLDRO=AUTO\n", 5000));
     read_until(master, "\001never\001", buf, sizeof(buf), 300);
     expect("small terminal: the menu opens at 8 rows",
            unlink(conf) == 0 && write(master, "\013", 1) == 1 &&
            read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000) && write(master, "3", 1) == 1);
     read_until(master, "\001never\001", buf, sizeof(buf), 500);
-    if (write(master, "\033", 1) != 1) { }        /* Esc */
     expect("small terminal: Esc closes the menu, chat is drawn again",
-           read_until(master, "LoRaHAM_Pi Chat", buf, sizeof(buf), 5000));
+           write(master, "\033", 1) == 1 && read_until(master, "LoRaHAM_Pi Chat", buf, sizeof(buf), 5000));
     expect("small terminal: at 8 rows the destination call keeps its value",
-           wait_file(conf, "\nLDRO=", 5000) && file_has(conf, "DEST=TESTDEST\n"));
+           wait_file(conf, "\nLDRO=AUTO\n", 5000) && file_has(conf, "DEST=TESTDEST\n"));
     end_child(pid);
     if (dfd >= 0)
         close(dfd);
@@ -587,7 +586,7 @@ static int menu_keys(int master, const char *conf, const char *keys, const char 
         return 0;
     for (int i = 0; i < 50; i++) {
         read_until(master, "\001never\001", buf, sizeof(buf), 100);
-        if (file_has(conf, "\nLDRO="))             /* the last line chat writes */
+        if (file_has(conf, "\nLDRO=AUTO\n"))        /* the last line chat writes */
             return 1;
     }
     return 0;
@@ -652,7 +651,7 @@ static void scenario_menu_fields(void)
                    read_until(master, "KONFIGURATION", buf, sizeof(buf), 3000));
             expect("fields: the half-typed call is dropped, the old one is saved",
                    unlink(conf) == 0 && write(master, "\033", 1) == 1 &&
-                   wait_file(conf, "\nLDRO=", 5000) && file_has(conf, "CALL=OE1TEST\n"));
+                   wait_file(conf, "\nLDRO=AUTO\n", 5000) && file_has(conf, "CALL=OE1TEST\n"));
             expect("fields: the path's prompt names the '-', and '-' empties the path",
                    menu_keys(master, conf, "2-", "- = leer") && file_has(conf, "\nPATH=\nDEST=TESTDEST\n"));
             expect("fields: a typed value replaces the old one, '-' is an ordinary value elsewhere",
