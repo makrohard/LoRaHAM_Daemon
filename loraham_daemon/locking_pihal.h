@@ -169,9 +169,9 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
          * SX127x chip detection run regardless, and the detection's register
          * read arrives at this guard. Exiting 5 from here
          * killed the process before lora_init() could inspect the latch and
-         * choose the non-restartable 4 -- so a permanently mis-wired or
-         * unpermitted box restarted every two seconds, which is precisely what
-         * exit 4 exists to prevent.
+         * choose exit 4, which systemd does not restart -- so a permanently
+         * mis-wired or unpermitted box restarted every two seconds, which is
+         * precisely what exit 4 exists to prevent.
          *
          * The transfer is still refused. It simply fails the initialisation
          * rather than the process, and the startup path decides the exit code.
@@ -446,7 +446,7 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
      * error, a wedged-peer timeout or a hard un/lock failure, at the start too,
      * or a GPIO call that failed once the radio was live. Exit 5 — distinct
      * from the startup prerequisite code 4 — so systemd's Restart=on-failure
-     * may restart, while codes 3/4 stay non-restartable.
+     * may restart it, which it does not after codes 3 and 4.
      *
      * The tag says RADIO and not SPI: GPIO failures come through here too, and
      * labelling those "[SPI] FATAL" sent operators looking at the wrong bus. */

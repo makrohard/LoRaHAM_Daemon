@@ -190,8 +190,8 @@ void daemon_io_init(void)
         printf("[Daemon] no selected radio is ready, exiting.\n");
         daemon_io_startup_cleanup();
         /* Lock-infrastructure boot failures (unusable spi0.lock, missing
-         * pin locks) exit 4 — not restartable; genuine radio hardware
-         * failures keep the restartable exit 1. */
+         * pin locks) exit 4, which systemd does not restart; genuine
+         * radio hardware failures keep exit 1, which it does. */
         exit(daemon_radio_boot_lock_failed() ? LORAHAM_EXIT_LOCK_ERROR
                                              : EXIT_FAILURE);
     }
