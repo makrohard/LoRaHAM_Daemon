@@ -44,9 +44,8 @@
 #define LORAHAM_EXIT_INSTANCE_BUSY 3  /* same-band instance already running */
 #define LORAHAM_EXIT_LOCK_ERROR    4  /* STARTUP prerequisite failed: lock
                                         * infrastructure, a GPIO open/claim OR
-                                        * the SPI device. None is fixed by
-                                        * trying again, so fail closed, not
-                                        * restartable */
+                                        * the open of the SPI device. Fail
+                                        * closed, not restartable */
 #define LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR 5 /* runtime radio-I/O fatal after
                                                * operation began: SPI, the bus
                                                * lock, or a GPIO call once the
