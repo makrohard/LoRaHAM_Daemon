@@ -246,7 +246,8 @@ Multi-instance (split per-band) operation:
   negative code read through `uint32_t` would end the wait at once and report success; a failed
   gpiochip open does not proceed to SPI and does not block a retry; and a read on a pin whose alert was
   detached stays legal, because every TX detaches and reinstalls it; and the failure message of each per-pin
-  lgpio operation names the lgpio call, the pin and lgpio's error text and code, at startup and once operational; and an SPI
+  lgpio operation names the lgpio call, the pin and lgpio's error text and code, at startup and once operational; and a claim
+  of a line that is busy is tried 50 times, 2 ms apart, once operational, and works when the line gets free; and an SPI
   device that cannot be opened is tried for five seconds, named in the log with the remedy and ends
   `lora_init()` as a startup failure, one that comes late is taken, one lost later is fatal; and a missing SX127x, or
   another chip in its place, gets its diagnosis and does not count as a GPIO or SPI fault. Injects lgpio failures through

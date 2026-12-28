@@ -58,6 +58,14 @@
 #define LORAHAM_SPI_OPEN_WAIT_MS 5000L
 #define LORAHAM_SPI_OPEN_PAUSE_MS 200L
 
+/* How often a GPIO line that is busy is claimed, and the pause between two
+ * tries. lgpio closes an alert line that its own thread may still poll, and the
+ * kernel keeps such a line until that poll returns: on a loaded computer the
+ * next claim can come too early. lgpio itself does not try again; this daemon
+ * does. An engineering choice: about ten times the longest wait measured. */
+#define LORAHAM_GPIO_BUSY_TRIES 50
+#define LORAHAM_GPIO_BUSY_PAUSE_MS 2L
+
 class LockingPiHal : public PiHal, public DaemonHalControl {
   public:
     /* flock_fn is injectable for tests; production uses the real flock(). */
@@ -295,7 +303,9 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         int result;
         switch (mode) {
             case PI_INPUT:
-                result = lgGpioClaimInput(_ownGpioHandle, 0, (int)pin);
+                result = claim_line(LG_GPIO_BUSY, [&] {
+                    return lgGpioClaimInput(_ownGpioHandle, 0, (int)pin);
+                });
                 break;
             case PI_OUTPUT:
                 result = lgGpioClaimOutput(_ownGpioHandle, 0, (int)pin, LG_HIGH);
@@ -331,7 +341,9 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         if (!gpio_ready("digitalRead"))
             return 0;
 
-        int result = lgGpioRead(_ownGpioHandle, (int)pin);
+        int result = claim_line(LG_GPIO_NOT_ALLOCATED, [&] {
+            return lgGpioRead(_ownGpioHandle, (int)pin);
+        });
         if (result < 0) {
             gpio_call_failed("lgGpioRead", pin, result);
             /* Startup path only (gpio_failure() does not return once
@@ -351,8 +363,10 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         if (!gpio_ready("attachInterrupt"))
             return;
 
-        int result = lgGpioClaimAlert(_ownGpioHandle, 0, (int)mode,
-                                      (int)interruptNum, -1);
+        int result = claim_line(LG_BAD_EVENT_REQUEST, [&] {
+            return lgGpioClaimAlert(_ownGpioHandle, 0, (int)mode,
+                                    (int)interruptNum, -1);
+        });
         if (result < 0) {
             /* An unregistered RX callback is silent deafness: the radio
              * reports READY and no packet ever arrives. The base class only
@@ -388,6 +402,8 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
          * afterwards. lgGpioRead() claims an unallocated line as input before
          * reading, and lgpio's same-mode claim is idempotent, so the
          * attach -> detach -> blocking read -> re-attach lifecycle is valid.
+         * The claim that follows may find the line busy for a moment, see
+         * claim_line().
          *
          * Both results are checked. The contract of this HAL is that an
          * unexpected negative lgpio result means radio-I/O integrity is gone;
@@ -420,6 +436,25 @@ class LockingPiHal : public PiHal, public DaemonHalControl {
         snprintf(why, sizeof(why), "%s without an open GPIO handle", what);
         gpio_failure(why);
         return false;
+    }
+
+    /* Makes a call that claims a line, again while it answers `busy`
+     * (LORAHAM_GPIO_BUSY_TRIES). `busy` is what this call answers when the
+     * line may be busy: lgGpioClaimInput LG_GPIO_BUSY, lgGpioClaimAlert
+     * LG_BAD_EVENT_REQUEST, lgGpioRead (it claims a free line by itself)
+     * LG_GPIO_NOT_ALLOCATED. The last two can mean another failure as well,
+     * which then counts after the last try. Only once operational: the start
+     * frees no alert, so waiting would not help there. */
+    template <typename Claim>
+    int claim_line(int busy, Claim claim) {
+        int result = claim();
+        for (int tries = 1; result == busy && _gpioOperational &&
+                            tries < LORAHAM_GPIO_BUSY_TRIES; tries++) {
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(LORAHAM_GPIO_BUSY_PAUSE_MS));
+            result = claim();
+        }
+        return result;
     }
 
     /* A failed lgpio call on one line: the call, the pin and lgpio's own

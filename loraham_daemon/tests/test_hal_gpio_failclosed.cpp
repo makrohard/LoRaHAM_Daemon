@@ -39,6 +39,7 @@
 #include <chrono>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -72,6 +73,8 @@ struct FakeGpio {
     int  write_result       = 0;
     int  free_result        = 0;
     int  set_alerts_result  = 0;
+    int  failures           = -1;   /* an injected failure is gone after n calls; -1 = never */
+    int  callbacks          = 0;    /* alert callbacks registered */
     int  reads              = 0;
     int  output_claims      = 0;
     int  chip_opens         = 0;
@@ -85,9 +88,23 @@ struct FakeGpio {
 
 FakeGpio g;
 
+/* The calls that met an injected failure, the one that then worked included.
+ * In shared memory: a child that ends in the HAL's _exit() hands over nothing. */
+int *g_failing_calls = (int *)mmap(NULL, sizeof(int), PROT_READ | PROT_WRITE,
+                                   MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+
 void reset_fake(void)
 {
     g = FakeGpio();
+    *g_failing_calls = 0;
+}
+
+int answer(int result, int once_free = 0)
+{
+    if (result >= 0)
+        return result;
+    ++*g_failing_calls;
+    return g.failures < 0 || *g_failing_calls <= g.failures ? result : once_free;
 }
 
 }  /* namespace */
@@ -104,13 +121,18 @@ int lgGpiochipOpen(int)
     return g.chip_open_result;
 }
 int lgGpiochipClose(int)                      { return 0; }
-int lgGpioClaimInput(int, int, int)           { return g.claim_input_result; }
-int lgGpioClaimOutput(int, int, int, int)     { g.output_claims++; return g.claim_output_result; }
-int lgGpioClaimAlert(int, int, int, int, int) { return g.claim_alert_result; }
-int lgGpioFree(int, int)                      { return g.free_result; }
-int lgGpioRead(int, int)                      { g.reads++; return g.read_result; }
-int lgGpioWrite(int, int, int)                { return g.write_result; }
-int lgGpioSetAlertsFunc(int, int, lgGpioAlertsFunc_t, void *) { return g.set_alerts_result; }
+int lgGpioClaimInput(int, int, int)           { return answer(g.claim_input_result); }
+int lgGpioClaimOutput(int, int, int, int)     { g.output_claims++; return answer(g.claim_output_result); }
+int lgGpioClaimAlert(int, int, int, int, int) { return answer(g.claim_alert_result); }
+int lgGpioFree(int, int)                      { return answer(g.free_result); }
+int lgGpioRead(int, int)                      { g.reads++; return answer(g.read_result, 1); }
+int lgGpioWrite(int, int, int)                { return answer(g.write_result); }
+int lgGpioSetAlertsFunc(int, int, lgGpioAlertsFunc_t cbf, void *)
+{
+    if (cbf)
+        g.callbacks++;
+    return answer(g.set_alerts_result);
+}
 
 int lgTxPwm(int, int, float, float, int, int) { return 0; }
 
@@ -138,7 +160,11 @@ int lgSpiXfer(int, const char *tx, char *rx, int count)
 
 /* Code-dependent, so a test can see that the failing call's own code is the
  * one named. */
-const char *lguErrorText(int e) { return e == LG_GPIO_BUSY ? "GPIO busy" : "fake lgpio error"; }
+const char *lguErrorText(int e)
+{
+    return e == LG_GPIO_BUSY ? "GPIO busy" : e == LG_BAD_EVENT_REQUEST ? "bad event request"
+         : e == LG_GPIO_NOT_ALLOCATED ? "GPIO not allocated" : "fake lgpio error";
+}
 void        lguSleep(double)   { }
 uint64_t    lguTimestamp(void)      /* ns; RadioLib ends its waits by it */
 {
@@ -437,33 +463,48 @@ static void test_gpio_open_failure_survives_real_radio_init(void)
  * line from a bad handle, nor which line it was. Every lgpio call of the HAL,
  * once operational (exit 5, message on the FATAL line) and the claim also at
  * startup (latched "[GPIO] startup error:" line, no exit).
+ *
+ * lgpio frees an alert line that its own thread may still poll, and the kernel
+ * then calls the line busy for some milliseconds. Once operational, a call that
+ * claims a line is therefore made 50 times while it answers its own code for
+ * that (g_claims). Any other call, any other code and the start get one.
  */
-#define FAKE_GPIO_BUSY LG_GPIO_BUSY   /* -79 in lgpio.h */
-
 enum FailCall { F_CLAIM_IN, F_CLAIM_OUT, F_CLAIM_ALERT, F_SET_ALERTS, F_WRITE, F_READ,
                 F_FREE, F_SET_ALERTS_DETACH, F_UNKNOWN_MODE };
 
-static void inject_and_call(LockingPiHal &hal, FailCall c)
+/* Returns what the call gave: the level of a read, 1 for a registered callback, else 0. */
+static int inject_and_call(LockingPiHal &hal, FailCall c, int code)
 {
     switch (c) {
-    case F_CLAIM_IN:    g.claim_input_result = FAKE_GPIO_BUSY;  hal.pinMode(19, PI_INPUT); break;
-    case F_CLAIM_OUT:   g.claim_output_result = FAKE_GPIO_BUSY; hal.pinMode(19, PI_OUTPUT); break;
-    case F_CLAIM_ALERT: g.claim_alert_result = FAKE_GPIO_BUSY;
+    case F_CLAIM_IN:    g.claim_input_result = code;  hal.pinMode(19, PI_INPUT); break;
+    case F_CLAIM_OUT:   g.claim_output_result = code; hal.pinMode(19, PI_OUTPUT); break;
+    case F_CLAIM_ALERT: g.claim_alert_result = code;
+                        hal.attachInterrupt(19, NULL, LG_RISING_EDGE); return g.callbacks;
+    case F_SET_ALERTS:  g.set_alerts_result = code;
                         hal.attachInterrupt(19, NULL, LG_RISING_EDGE); break;
-    case F_SET_ALERTS:  g.set_alerts_result = FAKE_GPIO_BUSY;
-                        hal.attachInterrupt(19, NULL, LG_RISING_EDGE); break;
-    case F_WRITE:       g.write_result = FAKE_GPIO_BUSY; hal.digitalWrite(19, 1); break;
-    case F_READ:        g.read_result = FAKE_GPIO_BUSY;  (void)hal.digitalRead(19); break;
-    case F_FREE:        g.free_result = FAKE_GPIO_BUSY;  hal.detachInterrupt(19); break;
+    case F_WRITE:       g.write_result = code; hal.digitalWrite(19, 1); break;
+    case F_READ:        g.read_result = code;  return (int)hal.digitalRead(19);
+    case F_FREE:        g.free_result = code;  hal.detachInterrupt(19); break;
     case F_SET_ALERTS_DETACH:
-                        g.set_alerts_result = FAKE_GPIO_BUSY; hal.detachInterrupt(19); break;
+                        g.set_alerts_result = code; hal.detachInterrupt(19); break;
     case F_UNKNOWN_MODE: hal.pinMode(19, 99); break;   /* no lgpio call: neither input nor output */
     }
+    return 0;
 }
 
-/* Runs one injected failure in a child; returns the exit code (or -1) and
- * the child's stderr in err. */
-static int run_failure_child(FailCall c, bool operational, char *err, size_t errsz)
+/* The three calls that claim a line, each with its own code for a line that may be busy. */
+static const struct { FailCall c; int code; const char *name; } g_claims[] = {
+    { F_CLAIM_IN,    LG_GPIO_BUSY,          "lgGpioClaimInput" },
+    { F_CLAIM_ALERT, LG_BAD_EVENT_REQUEST,  "lgGpioClaimAlert" },
+    { F_READ,        LG_GPIO_NOT_ALLOCATED, "lgGpioRead" },
+};
+
+#define NOT_LATCHED 99
+
+/* Runs one injected failure in a child; returns the exit code (what the call
+ * gave when the HAL went on, NOT_LATCHED when the start then counts as good,
+ * -1 without one) and the child's stderr in err. */
+static int run_failure_child(FailCall c, int code, bool operational, char *err, size_t errsz)
 {
     int fds[2];
     err[0] = '\0';
@@ -472,15 +513,18 @@ static int run_failure_child(FailCall c, bool operational, char *err, size_t err
     fflush(NULL);
     pid_t pid = fork();
     if (pid == 0) {
+        alarm(10);      /* a HAL that never gives up is a failure, not a hanging test */
         close(fds[0]);
         dup2(fds[1], 2);
         LockingPiHal hal(0, 2000000, 0, 0, fake_flock);
         hal.init();
         if (operational)
             hal.gpio_mark_operational();
-        inject_and_call(hal, c);
+        int gave = inject_and_call(hal, c, code);
+        if (!operational && hal.gpio_startup_ok())
+            gave = NOT_LATCHED;
         fflush(NULL);
-        _exit(0);
+        _exit(gave);
     }
     close(fds[1]);
     size_t n = 0;
@@ -497,35 +541,69 @@ static int run_failure_child(FailCall c, bool operational, char *err, size_t err
 
 static void test_gpio_failure_names_call_pin_and_error(void)
 {
-    static const struct { FailCall c; const char *text; } cases[] = {
-        { F_CLAIM_IN,    "lgGpioClaimInput failed (pin 19: GPIO busy, -79)" },
-        { F_CLAIM_OUT,   "lgGpioClaimOutput failed (pin 19: GPIO busy, -79)" },
-        { F_CLAIM_ALERT, "lgGpioClaimAlert failed (pin 19: GPIO busy, -79)" },
-        { F_SET_ALERTS,  "lgGpioSetAlertsFunc failed (pin 19: GPIO busy, -79)" },
-        { F_WRITE,       "lgGpioWrite failed (pin 19: GPIO busy, -79)" },
-        { F_READ,        "lgGpioRead failed (pin 19: GPIO busy, -79)" },
-        { F_FREE,        "lgGpioFree failed (pin 19: GPIO busy, -79)" },
-        { F_SET_ALERTS_DETACH, "lgGpioSetAlertsFunc (detach) failed (pin 19: GPIO busy, -79)" },
-        { F_UNKNOWN_MODE, "pinMode with an unknown mode 99 (pin 19)" },
+    static const struct { FailCall c; int code; int calls; const char *text; } cases[] = {
+        { F_CLAIM_IN,    LG_GPIO_BUSY,         50, "lgGpioClaimInput failed (pin 19: GPIO busy, -79)" },
+        { F_CLAIM_ALERT, LG_BAD_EVENT_REQUEST, 50, "lgGpioClaimAlert failed (pin 19: bad event request, -72)" },
+        { F_READ,        LG_GPIO_NOT_ALLOCATED, 50, "lgGpioRead failed (pin 19: GPIO not allocated, -80)" },
+        { F_CLAIM_IN,    LG_BAD_HANDLE,         1, "lgGpioClaimInput failed (pin 19: fake lgpio error, -5)" },
+        { F_CLAIM_ALERT, LG_BAD_HANDLE,         1, "lgGpioClaimAlert failed (pin 19: fake lgpio error, -5)" },
+        { F_READ,        LG_BAD_HANDLE,         1, "lgGpioRead failed (pin 19: fake lgpio error, -5)" },
+        { F_CLAIM_IN,    LG_GPIO_NOT_ALLOCATED, 1, "lgGpioClaimInput failed (pin 19: GPIO not allocated, -80)" },
+        { F_CLAIM_IN,    LG_BAD_EVENT_REQUEST,  1, "lgGpioClaimInput failed (pin 19: bad event request, -72)" },
+        { F_CLAIM_ALERT, LG_GPIO_BUSY,          1, "lgGpioClaimAlert failed (pin 19: GPIO busy, -79)" },
+        { F_CLAIM_ALERT, LG_GPIO_NOT_ALLOCATED, 1, "lgGpioClaimAlert failed (pin 19: GPIO not allocated, -80)" },
+        { F_READ,        LG_BAD_EVENT_REQUEST,  1, "lgGpioRead failed (pin 19: bad event request, -72)" },
+        { F_READ,        LG_GPIO_BUSY,          1, "lgGpioRead failed (pin 19: GPIO busy, -79)" },
+        { F_CLAIM_OUT,   LG_GPIO_BUSY,          1, "lgGpioClaimOutput failed (pin 19: GPIO busy, -79)" },
+        { F_SET_ALERTS,  LG_GPIO_BUSY,          1, "lgGpioSetAlertsFunc failed (pin 19: GPIO busy, -79)" },
+        { F_WRITE,       LG_GPIO_BUSY,          1, "lgGpioWrite failed (pin 19: GPIO busy, -79)" },
+        { F_FREE,        LG_GPIO_BUSY,          1, "lgGpioFree failed (pin 19: GPIO busy, -79)" },
+        { F_SET_ALERTS_DETACH, LG_GPIO_BUSY,    1, "lgGpioSetAlertsFunc (detach) failed (pin 19: GPIO busy, -79)" },
+        { F_UNKNOWN_MODE, 0,                    0, "pinMode with an unknown mode 99 (pin 19)" },
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         reset_fake();
         char err[512], want[200], name[160], detail[700];
-        int rc = run_failure_child(cases[i].c, true, err, sizeof(err));
+        const auto start = std::chrono::steady_clock::now();
+        int rc = run_failure_child(cases[i].c, cases[i].code, true, err, sizeof(err));
+        /* 2 ms between two tries, or 50 of them are over at once; a sleep never ends early. */
+        const bool paused = std::chrono::steady_clock::now() - start >=
+                            std::chrono::milliseconds(2 * (cases[i].calls - 1));
         snprintf(want, sizeof(want), "[RADIO] FATAL: %s - aborting", cases[i].text);
-        snprintf(name, sizeof(name), "operational: \"%s\", exit 5", cases[i].text);
-        snprintf(detail, sizeof(detail), "exit %d, stderr: %s", rc, err);
-        expect(name, rc == LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR && strstr(err, want) != NULL,
-               detail);
+        snprintf(name, sizeof(name), "operational: \"%s\", exit 5 after %d call(s)", cases[i].text,
+                 cases[i].calls);
+        snprintf(detail, sizeof(detail), "exit %d after %d call(s)%s, stderr: %s", rc, *g_failing_calls,
+                 paused ? "" : " without a pause", err);
+        expect(name, rc == LORAHAM_EXIT_RUNTIME_RADIO_IO_ERROR && strstr(err, want) != NULL &&
+               *g_failing_calls == cases[i].calls && paused, detail);
     }
 
-    reset_fake();
-    char err[512], detail[700];
-    int rc = run_failure_child(F_CLAIM_IN, false, err, sizeof(err));
-    snprintf(detail, sizeof(detail), "exit %d, stderr: %s", rc, err);
-    expect("startup: the claim failure is latched with call, pin and error, no exit",
-           rc == 0 && strstr(err, "[GPIO] startup error: lgGpioClaimInput failed "
-                                  "(pin 19: GPIO busy, -79)") != NULL, detail);
+    for (const auto &claim : g_claims) {
+        reset_fake();
+        char err[512], want[200], name[160], detail[700];
+        int rc = run_failure_child(claim.c, claim.code, false, err, sizeof(err));
+        snprintf(want, sizeof(want), "[GPIO] startup error: %s failed (pin 19: %s, %d)", claim.name,
+                 lguErrorText(claim.code), claim.code);
+        snprintf(name, sizeof(name), "startup: a failed %s is latched with call, pin and error after one call, no exit",
+                 claim.name);
+        snprintf(detail, sizeof(detail), "exit %d after %d call(s), stderr: %s", rc, *g_failing_calls, err);
+        expect(name, rc == 0 && strstr(err, want) != NULL && *g_failing_calls == 1, detail);
+    }
+}
+
+static void test_a_line_busy_for_a_moment_does_not_end_the_radio(void)
+{
+    for (const auto &claim : g_claims) {
+        reset_fake();
+        g.failures = 3;
+        char err[512], name[160], detail[700];
+        int rc = run_failure_child(claim.c, claim.code, true, err, sizeof(err));
+        /* the read gives the level 1, and the alert has its callback */
+        const int gives = claim.c == F_CLAIM_IN ? 0 : 1;
+        snprintf(name, sizeof(name), "operational: %s, busy three times, works at the fourth", claim.name);
+        snprintf(detail, sizeof(detail), "gave %d after %d call(s), stderr: %s", rc, *g_failing_calls, err);
+        expect(name, rc == gives && *g_failing_calls == 4 && strstr(err, "FATAL") == NULL, detail);
+    }
 }
 
 /* Runs body() in a child with stdout and stderr captured in out; returns the
@@ -759,6 +837,7 @@ int main(void)
     test_gpio_open_failure_survives_real_radio_init();
     test_a_failed_alert_clear_is_not_swallowed();
     test_gpio_failure_names_call_pin_and_error();
+    test_a_line_busy_for_a_moment_does_not_end_the_radio();
     test_spi_device_that_comes_late_is_opened();
     test_no_spi_device_is_a_startup_failure_that_names_it();
     test_spi_open_failure_while_operational_is_fatal();

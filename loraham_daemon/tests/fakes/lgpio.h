@@ -39,6 +39,7 @@
 #define LG_BAD_HANDLE            -5
 #define LG_NOT_PERMITTED         -7
 #define LG_GPIO_IN_USE          -11
+#define LG_BAD_EVENT_REQUEST    -72
 #define LG_BAD_GPIO_NUMBER      -73
 #define LG_BAD_READ             -76
 #define LG_BAD_WRITE            -77

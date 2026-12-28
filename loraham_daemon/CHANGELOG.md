@@ -26,6 +26,8 @@
   no longer taken as an own call sign, and a blank before a call sign is no longer sent.
 - A terminal that changed its size while a value was typed in chat's config menu made chat save the half-typed value.
   The old value now stays.
+- On a loaded Pi a changed radio setting, a send or a channel check could end the daemon with exit code `5`: its own
+  pin was still busy for a moment. It now tries such a pin again for about 0.1 seconds.
 
 ## 1.8.0
 
