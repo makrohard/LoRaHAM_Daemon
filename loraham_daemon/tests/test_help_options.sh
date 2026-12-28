@@ -5,9 +5,9 @@ bin="$(realpath -- "$1")"
 src="$(dirname -- "$(realpath -- "$0")")/../loraham_daemon.cpp"
 # The table from its first row on, on one line, without blanks and // comments: rows {"name",...}, then the end row.
 table="$(sed -n '/struct option long_options\[\]/,/^[[:space:]]*};/p' "$src" \
-  | sed 's|//.*||; 1s/^.*long_options\[\] = {//; $d' | tr -d '[:space:]')"
+  | sed 's|//.*||; 1s/^.*long_options\[\][[:space:]]*=[[:space:]]*{//; $d' | tr -d '[:space:]')"
 options="$(grep -oE '\{"[^"]+"' <<< "$table" | tr -d '{"')" || true
-rest="$(sed -E 's/^(\{"[^"]+"[^{}"]*\},)*//' <<< "$table")"       # from the first row on that this test cannot read
+rest="$(sed -E 's/^(\{"[^"]+",[^{}"]*\},)*//' <<< "$table")"       # from the first row on that this test cannot read
 help="$("$bin" --help)"
 fails=0
 grep -qx help <<< "$options" || { echo "[FAIL] no option table found in $src"; fails=1; }
