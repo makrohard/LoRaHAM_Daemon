@@ -520,10 +520,80 @@ bool Sx1262Driver::rxDonePending()
     return (radio_->getIrqFlags() & RADIOLIB_SX126X_IRQ_RX_DONE) != 0;
 }
 
+/* --- A packet while reception goes on --------------------------------------- */
+
+bool Sx1262Driver::receiving()
+{
+    RadioModeType_t mode = RADIOLIB_RADIO_MODE_NONE;
+
+    return sf_.load() != 0 && radio_->getMode(&mode) == RADIOLIB_ERR_NONE &&
+           mode == RADIOLIB_RADIO_MODE_RX;
+}
+
+/*
+ * Flags, clear, then length and start (datasheet 14.3, steps 11 to 13). RadioLib's readData()
+ * clears every flag after the data, and with them the RxDone of a short frame that ended
+ * meanwhile. Only the flags just read are cleared. The second look is for a frame that ended
+ * before length and start were read: they are that frame's, so its flags are taken too.
+ *
+ * Reception goes on after this, so every step must have worked and no RxDone may be left.
+ * RadioLib's getIrqFlags() and getPacketLength() hide a failed read; the reads here do not.
+ */
+size_t Sx1262Driver::getPacketLength()
+{
+    if (sf_.load() == 0)
+        return radio_->getPacketLength();   /* not LoRa */
+
+    const auto read2 = [this](uint16_t cmd, uint8_t *two) {
+        packet_.state = mod_->SPIreadStream(cmd, two, 2);
+        return packet_.state == RADIOLIB_ERR_NONE;
+    };
+    uint8_t flags[2] = {}, where[2] = {};
+    bool bad = false;
+
+    packet_ = {};
+    bool ok = read2(RADIOLIB_SX126X_CMD_GET_IRQ_STATUS, flags);
+    for (int look = 0; ok && look < 2 && (flags[1] & RADIOLIB_SX126X_IRQ_RX_DONE); look++) {
+        const uint32_t irq = ((uint32_t)flags[0] << 8) | flags[1];
+        /* RadioLib's verdict (SX126x::readData()); once bad, the take stays bad. */
+        bad = bad || (irq & RADIOLIB_SX126X_IRQ_CRC_ERR) ||
+              ((irq & RADIOLIB_SX126X_IRQ_HEADER_ERR) && !(irq & RADIOLIB_SX126X_IRQ_HEADER_VALID));
+        packet_.state = radio_->clearIrqFlags(irq);
+        ok = packet_.state == RADIOLIB_ERR_NONE &&
+             read2(RADIOLIB_SX126X_CMD_GET_RX_BUFFER_STATUS, where) &&
+             read2(RADIOLIB_SX126X_CMD_GET_IRQ_STATUS, flags);
+    }
+    if (!ok)
+        return 1;
+
+    /* An RxDone still there: it cannot be told whose length was read. A CRC error still there:
+     * the clear above took its RxDone along. A header error alone is another frame's: the chip
+     * goes on searching (datasheet 9.6). */
+    if (bad || (flags[1] & (RADIOLIB_SX126X_IRQ_RX_DONE | RADIOLIB_SX126X_IRQ_CRC_ERR))) {
+        packet_.state = RADIOLIB_ERR_CRC_MISMATCH;
+        return 1;
+    }
+    packet_.len = where[0];
+    packet_.start = where[1];
+    return packet_.len;
+}
+
+int16_t Sx1262Driver::readData(uint8_t *data, size_t len)
+{
+    if (sf_.load() == 0)
+        return radio_->readData(data, len);   /* not LoRa */
+
+    if (packet_.state != RADIOLIB_ERR_NONE)
+        return packet_.state;
+
+    const uint8_t cmd[] = { RADIOLIB_SX126X_CMD_READ_BUFFER, packet_.start };
+    return mod_->SPIreadStream(cmd, sizeof(cmd), data, len < packet_.len ? len : packet_.len);
+}
+
 /* --- A frame still arriving -------------------------------------------------- */
 
 /*
- * Every re-arm in the daemon goes through driver->startReceive(), so this is
+ * Every restart of reception goes through driver->startReceive(), so this is
  * the one place that decides which IRQs the chip latches during reception.
  * RadioLib's default set already has HEADER_VALID, but HEADER_VALID comes
  * (preamble + 4.25 + 8) symbols into a frame, ~41 ms at SF8 with an 8-symbol
@@ -544,9 +614,10 @@ int16_t Sx1262Driver::startReceive()
 }
 
 /*
- * The IRQ status is latched: every bit stays set until the next clear, which
- * every re-arm and every drain does. RX_DONE next to a preamble/header bit
- * means that frame is complete, and it goes to the drain.
+ * The IRQ status is latched: every bit stays set until it is cleared. A
+ * re-arm clears them all; the drain clears those it read with the packet.
+ * RX_DONE next to a preamble/header bit means a frame is complete, and it goes
+ * to the drain.
  *
  * HEADER_ERR does not end anything: it raises no DIO1 interrupt, so no drain
  * or re-arm follows and it stays latched while the receiver goes on

@@ -28,6 +28,8 @@
   The old value now stays.
 - On a loaded Pi a changed radio setting, a send or a channel check could end the daemon with exit code `5`: its own
   pin was still busy for a moment. It now tries such a pin again for about 0.1 seconds.
+- SX1262 in LoRa: a packet right behind another was lost while reception restarted, on a USB stick nearly every second
+  part of a split Reticulum packet. Reception now runs on, and a stick's packet is normally noticed within about 10 ms.
 
 ## 1.8.0
 

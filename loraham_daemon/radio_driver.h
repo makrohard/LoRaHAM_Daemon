@@ -50,6 +50,8 @@ public:
         return phy_->readData(data, len);
     }
     virtual size_t getPacketLength() { return phy_->getPacketLength(); }
+    /* True when the chip still receives after a packet was read, so no restart is needed. */
+    virtual bool receiving() { return false; }
     virtual float getRSSI() { return phy_->getRSSI(); }
     virtual float getSNR() { return phy_->getSNR(); }
     virtual int16_t standby() { return phy_->standby(); }

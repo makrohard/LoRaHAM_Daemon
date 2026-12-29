@@ -272,7 +272,8 @@ static void sx1262_rx(bool fsk)
         memcpy(r.model.rx_buf, FRAME, FRAME_LEN);
         r.model.rx_len = (uint8_t)FRAME_LEN;
         r.model.irq_status = c.irq;
-        r.model.seen[0x02] = false;   /* ClearIrqStatus: only readData()'s own */
+        r.model.live = true;   /* the clear works */
+        r.model.seen[0x02] = false;   /* ClearIrqStatus: only the frame read's own */
         r.model.status = c.status;
         int rc = 0;
         std::string got = read_frame(r.drv, 0, &rc);

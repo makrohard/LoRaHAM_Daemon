@@ -90,10 +90,13 @@ class Sx126xRegisterModel : public RadioLibHal {
     uint8_t rx_start = 0;         /* the buffer offset GetRxBufferStatus answers */
     /* A chip that receives, for the drain's tests; all off after reset().
      * live: ClearIrqStatus clears the bits it names, and `status` follows SetRx and SetStandby.
-     * fail_op: this command fails once: it has no effect and its reply says "failed to execute"; -1 = none.
+     * fail(op, nth, times): this command fails from its nth call on, `times` times: it has no
+     * effect and its reply says "failed to execute". fail_op = -1: none.
      * after_op: runs after each command, so a test can let a frame end right there. */
     bool live = false;
     int fail_op = -1;
+    int fail_nth = 1, fail_times = 1;
+    void fail(uint8_t op, int nth, int times) { fail_op = op; fail_nth = nth; fail_times = times; }
     std::function<void(uint8_t)> after_op;
 
     Sx126xRegisterModel()
@@ -189,13 +192,15 @@ class Sx126xRegisterModel : public RadioLibHal {
         op_len[op] = (uint8_t)(len - 1 < OP_BYTES_MAX ? len - 1 : OP_BYTES_MAX);
         memcpy(op_bytes[op], out + 1, op_len[op]);
 
+        const bool failed = op == fail_op && --fail_nth <= 0;
         if (in) {
             memset(in, 0, len);
             if (len > 1)
-                in[1] = op == fail_op ? RADIOLIB_SX126X_STATUS_CMD_FAILED | 0x20 : status;
+                in[1] = failed ? RADIOLIB_SX126X_STATUS_CMD_FAILED | 0x20 : status;
         }
-        if (op == fail_op) {
-            fail_op = -1;
+        if (failed) {
+            if (--fail_times == 0)
+                fail_op = -1;
             return RADIOLIB_ERR_NONE;
         }
 

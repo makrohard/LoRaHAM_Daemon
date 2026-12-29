@@ -182,10 +182,13 @@ Lifecycle/helper behavior:
   re-arms) until it reads NONE once, so the MANAGED loop (daemon_tx_executor, CADIDLE 5 polls) keys
 - `test_radio_cad_params` (the SX126x CAD parameter table and the SF / bandwidth record the driver keeps for it)
 - `test_sx1262_cad_params` (`SET CADSYM` / `CADPEAK` / `CADMIN` through the CONF path to the bytes the chip is sent, by `GET CHANNEL` and by the MANAGED gate; the time limit of the wait for the finished check: a late signal still counts, a missing one gives no verdict, one log line and a chip in standby, and the next check works)
-- `test_rx_drain` (the main loop's receive drain on the real `Sx1262Driver` against the pinned RadioLib on the
-  register model: on a USB stick a high RX pin brings the packet out without a callback, and a low one never
-  takes back what the channel check found; the pin is not read during a send, with a failed re-arm waiting,
-  while the radio lock is held, or on a Pi)
+- `test_rx_drain` (the main loop's receive drain on the real `Sx1262Driver` and `Sx127xDriver` against the
+  pinned RadioLib on the register models: on a USB stick a high RX pin brings the packet out without a callback,
+  and a low one never takes back what the channel check found; on an SX1262 in LoRa a good packet or an empty
+  notice leaves reception running, and when a second frame ends meanwhile, length and start read belong to one
+  frame, and none is delivered twice (not covered: a frame read so late that the next one has overwritten it);
+  a failed step, a bad packet, one more finished frame after the second look or a stopped chip sets reception
+  up again; a header error alone changes nothing)
 - `test_cad_rx_progress` (both probe sites on the REAL `Sx1262Driver` and `Sx127xDriver` against the
   REAL pinned RadioLib and the register models: SX1262 RX latches PREAMBLE_DETECTED on top of
   RadioLib's default RX IRQs with DIO1 still on RxDone only; a latched preamble or header without

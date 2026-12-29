@@ -84,10 +84,11 @@ RadioCadProbeResult radio_cad_probe_unavailable(void)
  * (it does not make a stuck live bit read NONE); a NONE reading does.
  *
  * A sighting belongs to one frame. It ends with a quiet reading, a completed
- * packet (the pending-RX returns below), and every successful RX re-arm --
- * the drain's, the scan's restore, any other (daemon_rx_rearm_note_result) --
- * which also clears the latched flags. Otherwise a frame right behind a
- * drained one would inherit its stamp, be past the bound at once, and be cut.
+ * packet (the pending-RX returns below), a packet the drain read while
+ * reception goes on, and every successful RX re-arm -- the drain's, the scan's
+ * restore, any other (daemon_rx_rearm_note_result). The flags latched so far
+ * are cleared with it. Otherwise a frame right behind a drained one would
+ * inherit its stamp, be past the bound at once, and be cut.
  * A probe that returns early on a pending re-arm (rx_rearm_pending) never gets
  * here; the re-arm that ends it clears the sighting like any other.
  */

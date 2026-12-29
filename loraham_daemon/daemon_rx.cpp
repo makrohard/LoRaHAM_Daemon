@@ -251,6 +251,10 @@ static void daemon_broadcast_rx_data(RadioChannelIo *io,
 /* --- RX IRQ/FIFO sequence ------------------------------------------------ */
 static void daemon_restart_receive_after_empty_rx(RadioController *ctrl)
 {
+    /* The chip still receives: the notice was for a packet already taken, leave it alone. */
+    if (!ctrl->rx_rearm_pending.load() && ctrl->driver->receiving())
+        return;
+
     daemon_debug_ctx(daemon_rx_log_ctx(ctrl), "empty IRQ, restarting RX");
     ctrl->driver->clearIrq(0xFFFFFFFF);
     daemon_rx_rearm_note_result(ctrl, ctrl->driver->startReceive(),
@@ -259,13 +263,20 @@ static void daemon_restart_receive_after_empty_rx(RadioController *ctrl)
 
 static void daemon_finish_rx_packet(RadioController *ctrl,
                                     uint8_t *buf,
-                                    size_t buf_len)
+                                    size_t buf_len,
+                                    bool good = false)
 {
     daemon_rx_clear_after_read(ctrl->band, buf, buf_len);
 
-    // Symmetric LoRa IRQ clearing: clear RxDone *after* readData() and before
-    // re-arming, so the just-read packet cannot be re-delivered on the next
-    // startReceive (standard SX127x order: readData -> clearIrq -> startReceive).
+    /* A good packet and a chip that still receives: leave it alone. A restart here would cut
+     * the frame that follows. Not receiving: the CAD probe stopped it and left the restart to us. */
+    if (good && !ctrl->rx_rearm_pending.load() && ctrl->driver->receiving()) {
+        daemon_rx_rearm_note_result(ctrl, RADIOLIB_ERR_NONE, "RX goes on");
+        return;
+    }
+
+    // Clear RxDone before re-arming, so the packet just read cannot be
+    // delivered again (SX127x order: readData -> clearIrq -> startReceive).
     // FSK clears in daemon_clear_irq_after_rx_read.
     if (ctrl->mode == RADIO_MODE_LORA)
         ctrl->driver->clearIrq(0xFFFFFFFF);
@@ -282,16 +293,16 @@ static void daemon_prepare_rx_packet(RadioController *ctrl,
     ctrl->received.store(false);
     memset(buf, 0, buf_len);
 
-    // Do NOT clear the IRQ flags before readData() — in either mode.
+    // Do NOT clear the IRQ flags here — in either mode.
     //
     // LoRa: RadioLib derives the packet verdict from the IRQ flags *at read
     // time* — SX127x::readData() reads PayloadCrcError (and the header's
-    // CRC-on-payload bit), SX126x::readData() reads CRC_ERR / HEADER_ERR —
-    // and returns RADIOLIB_ERR_CRC_MISMATCH / RADIOLIB_ERR_LORA_HEADER_DAMAGED
+    // CRC-on-payload bit) — and returns RADIOLIB_ERR_CRC_MISMATCH / RADIOLIB_ERR_LORA_HEADER_DAMAGED
     // so that daemon_rx_read_ok() drops the frame. Clearing the flags first
     // would wipe that evidence: a corrupted frame would read as ERR_NONE and
     // reach the clients as valid. readData() clears the flags itself after
     // the read; daemon_finish_rx_packet() clears again before re-arming.
+    // The SX1262 driver makes the verdict from the flags it clears.
     //
     // FSK: never clear before reading the FIFO — writing IRQ flags here can set
     // FifoOverrun and empty the FIFO.
@@ -529,7 +540,7 @@ static void daemon_process_radio_band(RadioController *ctrl,
                              signal.snr_cdb);
     daemon_debug_ctx(daemon_rx_log_ctx(ctrl), "broadcast %d bytes", len);
 
-    daemon_finish_rx_packet(ctrl, rx_buf, sizeof(rx_buf));
+    daemon_finish_rx_packet(ctrl, rx_buf, sizeof(rx_buf), true);
 }
 
 

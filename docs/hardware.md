@@ -165,7 +165,8 @@ What differs from a Pi board, and why:
   process cannot take the same stick: the library claims USB interface 0, and a second daemon
   refuses with the `BUSY:` line ([cli.md](cli.md)).
 * **The RX pin is read, not waited for.** The main loop reads it over USB on every turn, about
-  every 10 ms when idle, and takes a waiting packet in the same turn.
+  every 10 ms when idle, and takes a waiting packet in the same turn. On an SX127x stick, and in FSK,
+  reception restarts after each packet, so one right behind another can be lost.
 * **A lost stick is waited for.** Once the radio is up, a failed USB call sets `RADIO=UNPLUGGED` at
   once (TX and `SET` are refused). A hotplug LEFT, or a stick missing from the bus 500 ms later, means
   unplugged: the radio is released, every socket and client stays, and the daemon waits. When the same
@@ -386,8 +387,8 @@ A pin value below zero means "not connected" and is passed to RadioLib as `RADIO
   completed frame reached the daemon's counted read-and-validate path**, whereas frames that arrive
   and fail CRC show up as `RXDROPS`. The first points at configuration or frequency, the second at
   signal quality. It is a strong hint, not a measurement of the front end — an RX indication with a
-  non-positive length is re-armed without recording a drop, so "nothing was demodulated at all" is
-  more than the counters can prove.
+  non-positive length need not count as a drop, so "nothing was demodulated at all" is more than the
+  counters can prove.
 * Live RSSI on SX1262 comes from the SX126x instantaneous-RSSI command, never from SX127x register
   addresses.
 * LoRa sync word: RadioLib maps the SX127x byte (`0x12` / `0x2B`) onto SX1262 via the compatibility

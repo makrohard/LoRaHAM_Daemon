@@ -58,6 +58,17 @@ public:
      * RadioDriver::rxDonePending(): only meaningful after standby(). */
     bool rxDonePending() override;
 
+    /* LoRa: the chip stays in continuous RX after a packet (datasheet 13.1.5). */
+    bool receiving() override;
+
+    /* LoRa: takes the finished packet's flags, length and buffer start and clears its flags.
+     * 0 = the flags were read, without RxDone or CRC error, or the packet is empty. When a step
+     * failed, the packet is bad or one more RxDone is left, it is 1, so that the caller goes on to
+     * readData(), which returns the error.
+     * readData() reads at the start and length taken here. FSK: RadioLib's own calls. */
+    size_t getPacketLength() override;
+    int16_t readData(uint8_t *data, size_t len) override;
+
     /* RadioLib's continuous RX with PREAMBLE_DETECTED latched on top of the
      * default flags, so rxProgress() sees a frame from its preamble on. DIO1
      * still rises on RxDone only. FSK: RadioLib's no-argument call. */
@@ -96,6 +107,12 @@ private:
      * atomic so GET STATUS may read them without it. sf_ 0 = not LoRa. */
     std::atomic<int> sf_{0};
     std::atomic<float> bw_khz_{0.0f};
+    /* The packet getPacketLength() took, for readData(). */
+    struct {
+        int16_t state;
+        size_t len;
+        uint8_t start;
+    } packet_ = {};
     RadioCadScanParams cad_params_ = { RADIOLIB_SX126X_CAD_PARAM_DEFAULT,
                                        RADIOLIB_SX126X_CAD_PARAM_DEFAULT,
                                        RADIOLIB_SX126X_CAD_PARAM_DEFAULT };
