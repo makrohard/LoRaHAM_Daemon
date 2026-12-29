@@ -434,6 +434,20 @@ static void daemon_drop_invalid_rx_packet(RadioController *ctrl)
 }
 
 
+/* A HAL without edges in time (the USB stick): a high IRQ pin means a packet waits. Low changes
+ * nothing, the channel check may have set the flag. Never waits for the radio; not while a send
+ * runs or a failed re-arm waits for its retry. */
+static void daemon_rx_read_irq_level(RadioController *ctrl)
+{
+    if (!ctrl->hal_ctl || !ctrl->hal_ctl->irq_by_level())
+        return;
+
+    std::unique_lock<std::recursive_mutex> radio_lock(ctrl->radio_mutex, std::try_to_lock);
+    if (radio_lock.owns_lock() && !ctrl->tx_busy.load() && !ctrl->rx_rearm_pending.load() &&
+        ctrl->hal_ctl->irq_level())
+        ctrl->received.store(true);
+}
+
 /* --- RX band flow -------------------------------------------------------- */
 static void daemon_process_radio_band(RadioController *ctrl,
                                       RadioChannelIo *io,
@@ -441,6 +455,8 @@ static void daemon_process_radio_band(RadioController *ctrl,
 {
     if (!radio_controller_ready(ctrl) || !ctrl->driver)
         return;
+
+    daemon_rx_read_irq_level(ctrl);
 
     // Nothing pending?
     if (!ctrl->received.load())

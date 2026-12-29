@@ -25,6 +25,12 @@ class DaemonHalControl {
     /* The radio is up (begin + IRQ installed + RX armed). */
     virtual void gpio_mark_operational() = 0;
 
+    /* True: no edge reaches the daemon in time (the USB stick), so the main loop reads the IRQ pin's
+     * level once per turn, and high means a packet waits. Low says nothing: the channel check may
+     * have found one in the chip. */
+    virtual bool irq_by_level() const { return false; }
+    virtual bool irq_level() { return false; }
+
     /* Called from the main loop. A HAL that can lose its radio between calls
      * (the USB stick) exits 5 here once that happened; the Pi HAL learns of
      * failures in its calls and has nothing to poll. */

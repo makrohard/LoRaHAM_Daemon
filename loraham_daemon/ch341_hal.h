@@ -22,8 +22,10 @@
  * meshtastic/firmware), which drives the same stick with the same library.
  *
  * Pins are the CH341's D0..D7: chip select, reset and RXEN are written as
- * GPIO (RadioLib drives CS itself), BUSY is read, DIO1 is an interrupt the
- * library polls on its own thread (about 30 times a second).
+ * GPIO (RadioLib drives CS itself), BUSY and the RX interrupt pin are read:
+ * the main loop reads that pin's level on every turn (irq_level()). The
+ * library polls it too, on its own thread about 30 times a second, but tells
+ * only a change between two polls, which can miss a packet.
  *
  * The daemon contract is LockingPiHal's (daemon_hal_control.h):
  *   - "bus ready" is the device being open; the stick is its own USB bus, so
@@ -81,6 +83,11 @@ class Ch341Hal : public RadioLibHal, public DaemonHalControl {
     int close_device_now() override { return close_device(); }
     bool gpio_startup_ok() const override { return !_startupFailed; }
     void gpio_mark_operational() override { _operational = true; }
+    bool irq_by_level() const override { return true; }
+    bool irq_level() override
+    {
+        return _irq_pin.load() != RADIOLIB_NC && !_lost && digitalRead(_irq_pin.load()) != 0;
+    }
 
     void check_runtime() override
     {
@@ -142,13 +149,14 @@ class Ch341Hal : public RadioLibHal, public DaemonHalControl {
         return level ? 1 : 0;
     }
 
-    void attachInterrupt(uint32_t interruptNum, void (*interruptCb)(void),
-                         uint32_t mode) override
+    void attachInterrupt(uint32_t interruptNum, void (*)(void), uint32_t mode) override
     {
         if (interruptNum == RADIOLIB_NC || !ready("attachInterrupt"))
             return;
         _irq_pin.store(interruptNum);
-        if (_api->attach_interrupt(_dev, interruptNum, mode, interruptCb) < 0)
+        /* An empty function: the library's call can come after the packet was read, and would
+         * announce it again. Its poll is still wanted: it notices a lost stick (in_error). */
+        if (_api->attach_interrupt(_dev, interruptNum, mode, [] { }) < 0)
             failure("CH341 interrupt attach failed");
     }
 

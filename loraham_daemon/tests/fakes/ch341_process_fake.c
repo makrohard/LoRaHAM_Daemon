@@ -83,7 +83,7 @@ struct loraham_ch341 {
     pthread_t rx_thr;
     int rx_thr_on;
     volatile int rx_stop;
-    int rx_pending, rx_read, rx_len;
+    int rx_pending, rx_told, rx_read, rx_len;
     uint8_t rx_buf[256];
 };
 
@@ -324,25 +324,25 @@ int loraham_ch341_transceive(loraham_ch341 *d, const uint8_t *out, uint8_t *in, 
     } else if (op == 0x12 && len > 3 && in) {     /* GetIrqStatus */
         pthread_mutex_lock(&d->rx_mu);
         in[3] = d->rx_pending ? 0x02 : 0x00;     /* RX_DONE */
+        d->rx_told = d->rx_pending;
         pthread_mutex_unlock(&d->rx_mu);
     } else if (op == 0x13 && len > 3 && in) {     /* GetRxBufferStatus */
         pthread_mutex_lock(&d->rx_mu);
-        in[2] = d->rx_pending ? (uint8_t)d->rx_len : 0;
+        in[2] = (uint8_t)d->rx_len;              /* the last frame's, also after the clear */
         in[3] = 0;
         pthread_mutex_unlock(&d->rx_mu);
     } else if (op == 0x1E && len > 3 && in) {     /* ReadBuffer: op, offset, NOP, data */
         pthread_mutex_lock(&d->rx_mu);
         for (uint32_t i = 3; i < len; i++) {
             uint32_t k = out[1] + (i - 3);
-            in[i] = d->rx_pending && k < (uint32_t)d->rx_len ? d->rx_buf[k] : 0;
+            in[i] = k < (uint32_t)d->rx_len ? d->rx_buf[k] : 0;
         }
-        if (d->rx_pending)
-            d->rx_read = 1;
+        d->rx_read = 1;
         pthread_mutex_unlock(&d->rx_mu);
-    } else if (op == 0x02) {                      /* ClearIrqStatus */
+    } else if (op == 0x02) {                      /* ClearIrqStatus: a frame nobody has seen yet stays */
         pthread_mutex_lock(&d->rx_mu);
-        if (d->rx_pending && d->rx_read)
-            d->rx_pending = d->rx_read = 0;
+        if (d->rx_told)
+            d->rx_pending = d->rx_told = 0;
         pthread_mutex_unlock(&d->rx_mu);
     } else if (op == 0x82) {                      /* SetRx */
         d->rx_seen = 1;
@@ -368,7 +368,16 @@ int loraham_ch341_transceive(loraham_ch341 *d, const uint8_t *out, uint8_t *in, 
 
 int loraham_ch341_pin_mode(loraham_ch341 *d, uint32_t p, int o) { (void)p; (void)o; return current(d) ? 0 : -1; }
 int loraham_ch341_digital_write(loraham_ch341 *d, uint32_t p, int l) { (void)p; (void)l; return current(d) ? 0 : -1; }
-int loraham_ch341_digital_read(loraham_ch341 *d, uint32_t p) { (void)p; return current(d) ? 0 : -1; }
+/* Every input reads LOW but the IRQ pin (D6), which is high while a frame waits. */
+int loraham_ch341_digital_read(loraham_ch341 *d, uint32_t p)
+{
+    if (!current(d))
+        return -1;
+    pthread_mutex_lock(&d->rx_mu);
+    int level = p == 6 && d->rx_pending;
+    pthread_mutex_unlock(&d->rx_mu);
+    return level;
+}
 /* $DIR/rxpoll's thread: one frame from $DIR/rx at a time, then the callback. */
 static void *rx_poll(void *arg)
 {
@@ -378,7 +387,7 @@ static void *rx_poll(void *arg)
     while (!d->rx_stop) {
         void (*fire)(void) = NULL;
         pthread_mutex_lock(&d->rx_mu);
-        if (!d->rx_pending && d->cb) {
+        if (!d->rx_pending && (d->rx_len == 0 || d->rx_read) && d->cb) {
             FILE *f = fopen(path, "r");
             if (f) {
                 size_t n = fread(d->rx_buf, 1, sizeof(d->rx_buf), f);

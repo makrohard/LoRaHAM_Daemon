@@ -18,7 +18,7 @@
  *                                                          by the next SetCadParams
  *   0x88 SetCadParams   [op, 7 parameter bytes]            stored (cad_params)
  *   0x12 GetIrqStatus   [op, status, irqHi, irqLo]         answered from irq_status
- *   0x13 GetRxBufferStatus [op, status, len, offset]       answered (rx_len, 0)
+ *   0x13 GetRxBufferStatus [op, status, len, offset]       answered (rx_len, rx_start)
  *   0x1E ReadBuffer     [op, offset, NOP, data...]         answered from rx_buf
  *   anything else       accepted; reply bytes after the status are zero
  *
@@ -38,6 +38,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <functional>
 #include <string>
 
 #include <RadioLib.h>
@@ -79,13 +80,21 @@ class Sx126xRegisterModel : public RadioLibHal {
     int attach_pin = -1;
     uint32_t attach_mode = 0;
     int detach_pin = -1;
-    /* A received frame: GetRxBufferStatus answers (rx_len, offset 0) and
+    /* A received frame: GetRxBufferStatus answers (rx_len, rx_start) and
      * ReadBuffer answers rx_buf from the requested offset. */
     uint8_t rx_buf[256];
     uint8_t rx_len = 0;
     /* The status byte every reply carries (byte 1); STATUS_OK unless a test
      * scripts a command error. */
     uint8_t status = STATUS_OK;
+    uint8_t rx_start = 0;         /* the buffer offset GetRxBufferStatus answers */
+    /* A chip that receives, for the drain's tests; all off after reset().
+     * live: ClearIrqStatus clears the bits it names, and `status` follows SetRx and SetStandby.
+     * fail_op: this command fails once: it has no effect and its reply says "failed to execute"; -1 = none.
+     * after_op: runs after each command, so a test can let a frame end right there. */
+    bool live = false;
+    int fail_op = -1;
+    std::function<void(uint8_t)> after_op;
 
     Sx126xRegisterModel()
       : RadioLibHal(/*input*/ 0, /*output*/ 1, /*low*/ 0, /*high*/ 1,
@@ -112,6 +121,10 @@ class Sx126xRegisterModel : public RadioLibHal {
         memset(rx_buf, 0, sizeof(rx_buf));
         rx_len = 0;
         status = STATUS_OK;
+        rx_start = 0;
+        live = false;
+        fail_op = -1;
+        after_op = nullptr;
         /* findChip() compares the first six bytes with "SX1261" -- the
          * SX1262 reports the SX1261 string, and RadioLib expects that. */
         memcpy(&regs_[REG_VERSION_STRING], "SX1261 V2D 2D02", 16);
@@ -179,7 +192,11 @@ class Sx126xRegisterModel : public RadioLibHal {
         if (in) {
             memset(in, 0, len);
             if (len > 1)
-                in[1] = status;
+                in[1] = op == fail_op ? RADIOLIB_SX126X_STATUS_CMD_FAILED | 0x20 : status;
+        }
+        if (op == fail_op) {
+            fail_op = -1;
+            return RADIOLIB_ERR_NONE;
         }
 
         if (op == OP_WRITE_REGISTER && len > 3) {
@@ -202,14 +219,22 @@ class Sx126xRegisterModel : public RadioLibHal {
             cad_params_count++;
         } else if (op == OP_GET_RX_BUFFER_STATUS && len > 3 && in) {
             in[2] = rx_len;
-            in[3] = 0;
+            in[3] = rx_start;
         } else if (op == OP_READ_BUFFER && len > 3 && in) {
             for (size_t i = 3; i < len; i++)
                 in[i] = rx_buf[(uint8_t)(out[1] + (i - 3))];
         } else if (op == OP_GET_IRQ_STATUS && len > 3 && in) {
             in[2] = (uint8_t)(irq_status >> 8);
             in[3] = (uint8_t)(irq_status & 0xFF);
+        } else if (live && op == RADIOLIB_SX126X_CMD_CLEAR_IRQ_STATUS && len > 2) {
+            irq_status &= (uint16_t)~((out[1] << 8) | out[2]);
+        } else if (live && op == RADIOLIB_SX126X_CMD_SET_RX) {
+            status = RADIOLIB_SX126X_STATUS_MODE_RX | 0x02;
+        } else if (live && op == RADIOLIB_SX126X_CMD_SET_STANDBY) {
+            status = STATUS_OK;
         }
+        if (after_op)
+            after_op(op);
         return RADIOLIB_ERR_NONE;
     }
 

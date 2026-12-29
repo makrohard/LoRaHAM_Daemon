@@ -98,6 +98,7 @@ test_binaries=(
   "$TEST_DIR/test_radio_health"
   "$TEST_DIR/test_radio_cad_probe"
   "$TEST_DIR/test_cad_rx_progress"
+  "$TEST_DIR/test_rx_drain"
   "$TEST_DIR/test_sx127x_cad_register"
   "$TEST_DIR/test_sx127x_power_register"
   "$TEST_DIR/test_sx1262_ocp_register"
@@ -852,6 +853,46 @@ build_one_cad_rx_progress_test() {
     -llgpio
 }
 
+build_one_rx_drain_test() {
+  local src="$1"
+  local out="$2"
+
+  # The main loop's receive drain with the real Sx1262Driver and Sx127xDriver
+  # against the real pinned RadioLib on the register models.
+  if [[ "${#radiolib_cflags[@]}" -eq 0 ]]; then
+    if ! find_radiolib; then
+      echo "ERROR: RadioLib not found for RX drain test." >&2
+      exit 1
+    fi
+  fi
+
+  build_one_cpp_sources \
+    "$out" \
+    "${radiolib_cflags[@]}" \
+    "$src" \
+    "$SCRIPT_DIR/daemon_rx.cpp" \
+    "$SCRIPT_DIR/daemon_rx_rearm.cpp" \
+    "$SCRIPT_DIR/radio_health.cpp" \
+    "$SCRIPT_DIR/daemon_timing.cpp" \
+    "$SCRIPT_DIR/daemon_stats.cpp" \
+    "$SCRIPT_DIR/daemon_log.cpp" \
+    "$SCRIPT_DIR/daemon_band.cpp" \
+    "$SCRIPT_DIR/daemon_hf_path.cpp" \
+    "$SCRIPT_DIR/framed_data.cpp" \
+    "$SCRIPT_DIR/rf_packet.cpp" \
+    "$SCRIPT_DIR/client_slot.cpp" \
+    "$SCRIPT_DIR/client_output_queue.cpp" \
+    "$SCRIPT_DIR/config_stream.cpp" \
+    "${event_loop_sources[@]}" \
+    "$SCRIPT_DIR/sx1262_driver.cpp" \
+    "$SCRIPT_DIR/sx127x_driver.cpp" \
+    "$SCRIPT_DIR/hardware_profile.cpp" \
+    "$SCRIPT_DIR/config_policy.cpp" \
+    "$SCRIPT_DIR/config_value.cpp" \
+    "${radiolib_libs[@]}" \
+    -llgpio
+}
+
 build_one_sx127x_cad_register_test() {
   local src="$1"
   local out="$2"
@@ -1381,6 +1422,7 @@ build_tests() {
   build_one_radio_health_test "$TEST_DIR/test_radio_health.cpp" "$TEST_DIR/test_radio_health"
   build_one_radio_cad_probe_test "$TEST_DIR/test_radio_cad_probe.cpp" "$TEST_DIR/test_radio_cad_probe"
   build_one_cad_rx_progress_test "$TEST_DIR/test_cad_rx_progress.cpp" "$TEST_DIR/test_cad_rx_progress"
+  build_one_rx_drain_test "$TEST_DIR/test_rx_drain.cpp" "$TEST_DIR/test_rx_drain"
   build_one_sx127x_cad_register_test "$TEST_DIR/test_sx127x_cad_register.cpp" "$TEST_DIR/test_sx127x_cad_register"
   build_one_sx127x_cad_register_test "$TEST_DIR/test_sx127x_power_register.cpp" "$TEST_DIR/test_sx127x_power_register"
   build_one_sx1262_register_test "$TEST_DIR/test_sx1262_ocp_register.cpp" "$TEST_DIR/test_sx1262_ocp_register"

@@ -36,7 +36,8 @@ struct FakeCh341 {
     int writes_high[8] = { 0 };
     int writes_low[8] = { 0 };
     int mode[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    int read_raw[8] = { 0 };                               /* what digital_read() sees */
+    int read_raw[8] = { 0 };                               /* what digital_read() sees; -1 = it fails */
+    int reads = 0;
     int spi_at_reset_done = -1;    /* transfers before RESET (D2) first went LOW then HIGH */
 
     uint32_t irq_pin = UINT32_MAX;
@@ -110,6 +111,7 @@ static int fake_ch341_digital_write(loraham_ch341 *, uint32_t pin, int level)
 
 static int fake_ch341_digital_read(loraham_ch341 *, uint32_t pin)
 {
+    g_fake_ch341.reads++;
     return pin < 8 ? g_fake_ch341.read_raw[pin] : 0;
 }
 

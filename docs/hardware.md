@@ -164,9 +164,8 @@ What differs from a Pi board, and why:
   takes no pin locks and has no status LED. The kernel's chip-select check is skipped. A second
   process cannot take the same stick: the library claims USB interface 0, and a second daemon
   refuses with the `BUSY:` line ([cli.md](cli.md)).
-* **The RX interrupt is polled.** The library reads the CH341's input pins on its own thread about
-  30 times a second (`platform_sleep(1000 / 30)` in libpinedio-usb.c), so an RX or TX-done event
-  arrives up to about 33 ms later than on a GPIO edge.
+* **The RX pin is read, not waited for.** The main loop reads it over USB on every turn, about
+  every 10 ms when idle, and takes a waiting packet in the same turn.
 * **A lost stick is waited for.** Once the radio is up, a failed USB call sets `RADIO=UNPLUGGED` at
   once (TX and `SET` are refused). A hotplug LEFT, or a stick missing from the bus 500 ms later, means
   unplugged: the radio is released, every socket and client stays, and the daemon waits. When the same

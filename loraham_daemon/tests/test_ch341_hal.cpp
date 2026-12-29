@@ -85,7 +85,8 @@ static RadioRfDefaults lora_defaults(void)
     return def;
 }
 
-static void rx_cb(void) { }
+static int g_rx_cb_calls = 0;
+static void rx_cb(void) { g_rx_cb_calls++; }
 
 /* ---- U4: the radio over the HAL ------------------------------------------ */
 
@@ -115,7 +116,11 @@ static void test_radio_over_ch341(void)
 
         drv.setPacketReceivedAction(rx_cb);
         expect_int("RX interrupt on D6", (long)g_fake_ch341.irq_pin, (long)PIN_DIO1);
-        expect_int("RX interrupt callback installed", g_fake_ch341.irq_cb == rx_cb, 1);
+        /* The library polls only a pin with a callback, and that is how it notices a lost stick. */
+        expect_int("RX interrupt: the library has a callback", g_fake_ch341.irq_cb != nullptr, 1);
+        if (g_fake_ch341.irq_cb)
+            g_fake_ch341.irq_cb();
+        expect_int("RX interrupt: the library's call does not reach the daemon", g_rx_cb_calls, 0);
 
         expect_int("startReceive succeeds", drv.startReceive(), RADIOLIB_ERR_NONE);
         expect_int("RX: RXEN (D1) HIGH", g_fake_ch341.level[PIN_RXEN], 1);
@@ -320,6 +325,34 @@ static void test_zero_length_no_loss(void)
                g_fake_ch341.transceives - before, 1);
 }
 
+/* The RX pin's level, which the main loop reads instead of waiting for an edge. */
+static void test_irq_level(void)
+{
+    Sx126xRegisterModel model;
+    fake_ch341_reset(&model);
+    g_loss_calls = 0;
+    Ch341Hal hal(&g_fake_ch341_api, 0x1A86, 0x5512);
+    hal.set_loss_wait(on_loss_count);
+
+    expect_int("the stick decides by the RX pin's level", hal.irq_by_level(), 1);
+    g_fake_ch341.read_raw[PIN_DIO1] = 64;
+    expect_int("RX pin high, not attached: no packet", hal.irq_level(), 0);
+    hal.attachInterrupt(PIN_DIO1, rx_cb, 1);
+    expect_int("RX pin high: a packet waits", hal.irq_level(), 1);
+    g_fake_ch341.read_raw[PIN_DIO1] = 0;
+    g_fake_ch341.read_raw[PIN_BUSY] = 16;
+    expect_int("RX pin low, another pin high: no packet", hal.irq_level(), 0);
+
+    hal.gpio_mark_operational();
+    g_fake_ch341.read_raw[PIN_DIO1] = -1;
+    expect_int("RX pin read fails: no packet", hal.irq_level(), 0);
+    expect_int("RX pin read fails: the loss is latched by that call", hal.loss_latched() ? 1 : 0, 1);
+    expect_int("RX pin read fails: on_loss ran once", g_loss_calls, 1);
+    const int reads = g_fake_ch341.reads;
+    expect_int("after the loss: no packet", hal.irq_level(), 0);
+    expect_int("after the loss: the stick is not read", g_fake_ch341.reads - reads, 0);
+}
+
 static int g_logged_before_loss = -1;   /* bytes already written to stderr when on_loss ran */
 static void on_loss_cb(void)
 {
@@ -426,6 +459,7 @@ int main(void)
     test_radio_over_ch341();
     test_startup_failures_latch();
     test_zero_length_no_loss();
+    test_irq_level();
     run_operational_child("operational, SPI transfer fails", inject_failed_transfer);
     run_operational_child("operational, device lost (poll thread)", inject_lost_device);
     test_loss_wait("unplug-wait, SPI transfer fails", true);
