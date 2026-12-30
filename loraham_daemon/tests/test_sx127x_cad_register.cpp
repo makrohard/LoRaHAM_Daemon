@@ -15,7 +15,9 @@
 #include "../sx127x_driver.h"
 #include "fakes/sx127x_register_model.h"
 
+#include <algorithm>
 #include <chrono>
+#include <limits.h>
 #include <stdio.h>
 
 /* ---- assert helpers ------------------------------------------------------ */
@@ -187,15 +189,21 @@ static void test_wedged_chip_times_out_indeterminate(void)
  * the deadline is 2 x ((2^SF + 32)/BW + 2^SF/BW), floor 10 ms, and nothing else
  * reads those two fields. So each case below boots the chip, changes the
  * configuration one way or another, and measures a scan that never completes.
+ * The shortest of three: a machine that pauses the test makes a wait longer,
+ * never shorter.
  */
 static long wedged_cad_ms(Rig &rig)
 {
-    rig.model.cad_reads_until_done = -1;
+    long shortest = LONG_MAX;
 
-    const auto started = std::chrono::steady_clock::now();
-    (void)rig.drv.scanChannel();
-    return (long)std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - started).count();
+    rig.model.cad_reads_until_done = -1;
+    for (int i = 0; i < 3; i++) {
+        const auto started = std::chrono::steady_clock::now();
+        (void)rig.drv.scanChannel();
+        shortest = std::min(shortest, (long)std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count());
+    }
+    return shortest;
 }
 
 static RadioRfDefaults lora_defaults(int sf, float bw_khz)
