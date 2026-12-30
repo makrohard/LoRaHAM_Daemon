@@ -85,9 +85,9 @@ static void sx1262_warn_above_20(int power_dbm, int state)
  * chip ran every later SET POWER on 60 mA. The value is the process's --ocp or
  * the daemon's 100 mA default (daemon_ocp_boot.h); RadioLib accepts 0..140.
  * Written after both init paths, which are the only
- * places RadioLib resets it. The caller returns setCurrentLimit()'s result; with
- * RadioLib 8.0.0 that fails only on an out-of-range value (its
- * writeRegister() does not report the chip's status).
+ * places RadioLib resets it. The caller returns setCurrentLimit()'s result: an
+ * out-of-range value, or a write the chip answers with an error, fails the boot
+ * or the mode change.
  */
 static int16_t sx1262_apply_ocp(SX1262 *radio, int ocp_ma)
 {

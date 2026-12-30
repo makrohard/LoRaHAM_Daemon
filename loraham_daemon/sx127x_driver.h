@@ -44,18 +44,17 @@ public:
     /*
      * Register-polled CAD, replacing RadioLib's SX127x::scanChannel().
      *
-     * RadioLib's version waits on `while(!digitalRead(DIO0))` and polls DIO1
-     * for the detection, so a board that does not route DIO1 -- the Uputronics
-     * expansion board -- can never observe CadDetected and reports CHANNEL_FREE
-     * for every scan, including a busy channel. The datasheet (SX1276/77/78/79,
-     * p.44) states that CadDone and CadDetected are asserted TOGETHER on a
-     * successful correlation, and both are latched in RegIrqFlags -- so one
-     * register read yields the complete verdict, with no ordering question and
-     * no wired interrupt line. This is what RadioLib itself does on SX126x and
-     * LR11x0; SX127x is the sole outlier.
+     * RadioLib's version waits for CadDone on the DIO0 line without a limit.
+     * Before 8.0.0-108 it also took the detection from DIO1, which the
+     * Uputronics expansion board does not route, and so reported CHANNEL_FREE
+     * there for every scan, including a busy channel. The datasheet
+     * (SX1276/77/78/79, p.44) states that CadDone and CadDetected are asserted
+     * TOGETHER on a successful correlation, and both are latched in RegIrqFlags
+     * -- so one register read yields the complete verdict, with no ordering
+     * question and no wired interrupt line.
      *
      * Returns RADIOLIB_CHANNEL_FREE, RADIOLIB_LORA_DETECTED (what RadioLib 8's
-     * blocking implementation returns when DIO1 fires), or a negative
+     * blocking implementation returns for a detection), or a negative
      * RadioLib error. A hardware-deadline expiry is RADIOLIB_ERR_RX_TIMEOUT,
      * which the daemon maps to UNAVAILABLE: an indeterminate scan ends the TX
      * attempt and must never be flattened into BUSY, or CADTXAFTERTIMEOUT would

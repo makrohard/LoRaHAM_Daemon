@@ -130,9 +130,7 @@ static void test_ocp_100_on_every_path(void)
     expect_hex("--ocp 100: back to LoRa", rig.model.peek(REG_OCP), OCP_100MA);
 }
 
-/* The driver returns setCurrentLimit()'s result. With RadioLib 8.0.0 that
- * fails only on an out-of-range value: its writeRegister() returns ERR_NONE
- * whatever the chip answers, so no SPI-level fault can make the write fail.
+/* The driver returns setCurrentLimit()'s result, here for an out-of-range value.
  * 145 mA is outside RadioLib's 0..140 and is refused by --ocp's validation;
  * the driver is constructed with it directly, past that validation, and
  * begin() must return RadioLib's error instead of carrying on. The FSK path
@@ -145,6 +143,44 @@ static void test_out_of_range_ocp_fails_begin(void)
 
     expect_int("OCP 145 mA (past validation): begin() returns RadioLib's error",
                rig.drv.begin(&def), RADIOLIB_ERR_INVALID_CURRENT_LIMIT);
+}
+
+/* The chip answers the driver's own over-current write with "failed to execute":
+ * the step that wrote it returns that error, for the boot and for MODE=FSK. A
+ * good run first finds which register write of the step it is: the last one to
+ * RegOcp, after RadioLib's own. */
+static void expect_failed_ocp_write(const char *name, bool fsk)
+{
+    int nth = 0;
+    for (int round = 0; round < 2; round++) {
+        Rig rig(100);
+        RadioRfDefaults def = lora_defaults();
+        if (fsk)
+            rig.drv.begin(&def);
+        int writes = 0;
+        rig.model.after_op = [&](uint8_t op) {
+            if (op != Sx126xRegisterModel::OP_WRITE_REGISTER)
+                return;
+            writes++;
+            const uint8_t *to = rig.model.op_bytes[op];
+            if (round == 0 && ((to[0] << 8) | to[1]) == REG_OCP)
+                nth = writes;
+        };
+        if (round == 1)
+            rig.model.fail(Sx126xRegisterModel::OP_WRITE_REGISTER, nth, 1);
+        int16_t state = fsk ? rig.drv.switchMode(RADIO_MODE_FSK, &def) : rig.drv.begin(&def);
+        printf("\n");
+        if (round == 1) {
+            expect_int(name, state, RADIOLIB_ERR_SPI_CMD_FAILED);
+            expect_hex("  the chip is left on RadioLib's 60 mA", rig.model.peek(REG_OCP), OCP_60MA);
+        }
+    }
+}
+
+static void test_failed_ocp_write_fails(void)
+{
+    expect_failed_ocp_write("boot: a failed over-current write is returned", false);
+    expect_failed_ocp_write("MODE=FSK: a failed over-current write is returned", true);
 }
 
 /* Negative control: the model itself reproduces what RadioLib does on its own,
@@ -233,6 +269,7 @@ int main(void)
     test_boot_and_mode_switch_leave_140();
     test_ocp_100_on_every_path();
     test_out_of_range_ocp_fails_begin();
+    test_failed_ocp_write_fails();
     test_radiolib_alone_leaves_60();
     test_only_checked_opcodes_are_sent();
 

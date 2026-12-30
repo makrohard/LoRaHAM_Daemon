@@ -1,16 +1,14 @@
 /*
  * Register-polled CAD on SX127x (hardware audit HW-1).
  *
- * RadioLib's SX127x::scanChannel() waits on `while(!digitalRead(DIO0))` and
- * polls DIO1 for the detection. On a board that does not route DIO1 -- the
- * Uputronics expansion board -- CadDetected can never be observed, so every
- * scan returns CHANNEL_FREE, busy channel or not, and listen-before-talk is
- * blind. RadioLib's own SX126x and LR11x0 drivers do not work this way: they
- * wait and then read the latched result register. SX127x is the sole outlier.
+ * RadioLib's SX127x::scanChannel() waits for CadDone on the DIO0 line without a
+ * limit. Before 8.0.0-108 it also took the detection from DIO1. The Uputronics
+ * expansion board does not route DIO1, so every scan there returned
+ * CHANNEL_FREE, busy channel or not, and listen-before-talk was blind.
  *
  * These tests run the REAL Sx127xDriver against the REAL pinned RadioLib with
  * tests/fakes/sx127x_register_model.h where the chip would be. A fake
- * RadioDriver would prove nothing here: the defect is in the library's
+ * RadioDriver would prove nothing here: the defect was in the library's
  * register sequence, so the register sequence is what is exercised.
  */
 

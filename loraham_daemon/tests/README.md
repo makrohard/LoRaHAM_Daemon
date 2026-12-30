@@ -218,7 +218,8 @@ Lifecycle/helper behavior:
 - `test_sx1262_ocp_register` (the real `Sx1262Driver` and the real pinned RadioLib on
   `tests/fakes/sx126x_register_model.h`: RegOcp 0x08E7 holds the value the driver was given (the rig gives 140 mA, the top of the range, or 100 mA) after boot, after `SET POWER`, after
   `MODE=FSK` and after the return to LoRa, where RadioLib alone leaves 60 mA; a value RadioLib refuses (145 mA, past
-  `--ocp`'s validation) fails `begin()` with RadioLib's error; and the test fails on any SPI opcode the minimal model has
+  `--ocp`'s validation) fails `begin()` with RadioLib's error; a RegOcp write the chip answers with an error fails the
+  boot and `MODE=FSK`; and the test fails on any SPI opcode the minimal model has
   not been checked against)
 - `test_radio_register_image` (both real drivers and the real pinned RadioLib on the register
   models, every band's boot defaults: boot, RX re-arm, FSK and back, CAD free/detected and every
