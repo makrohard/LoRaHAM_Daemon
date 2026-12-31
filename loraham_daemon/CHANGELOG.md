@@ -30,6 +30,11 @@
   pin was still busy for a moment. It now tries such a pin again for about 0.1 seconds.
 - SX1262 in LoRa: a packet right behind another was lost while reception restarted, on a USB stick nearly every second
   part of a split Reticulum packet. Reception now runs on, and a stick's packet is normally noticed within about 10 ms.
+- A USB stick on a busy Pi Zero: one read of its pin without an answer took the radio off for a second or more, after
+  several of them for minutes. The daemon now asks once more before it takes the stick for failed; that costs about a
+  second, in which packets close behind each other can be lost.
+- **Build change:** the USB stick library is `92b68dbdff42` now; source builders with a stick must use this checkout
+  (`docs/hardware.md`).
 - **Build change:** RadioLib 8.0.0-121-gfc5c0bb5 (`fc5c0bb5e643`); source builders must use this checkout
   (`docs/hardware.md`). SX1262: a register write the chip refuses is an error now; it was not noticed.
 
