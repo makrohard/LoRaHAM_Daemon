@@ -11,7 +11,8 @@
  * fails while the stick stays present), failafterrx (transfers fail after the
  * first SetRx: lora_init() succeeds, the replay that follows fails),
  * unreadable (a serial index whose string cannot be read), closefail (pine64's
- * deinit refuses: close returns -1, the claim and the handle are kept).
+ * deinit refuses: close returns -1, the claim and the handle are kept),
+ * refuse (the USB calls work, the chip answers commands with "failed").
  *
  * A claim is an flock on $DIR/claim-<port>, so two daemons (and the test) see
  * each other's claims. $DIR/log gets one line per open/close/monitor event with
@@ -34,12 +35,12 @@
  * $DIR/overflow: the next dispatch reports lost events (once), as the real
  * monitor does on a queue overflow: one arrival, and "uncertain" (2) for the
  * bound stick.
- * $DIR/rxpoll (present when the interrupt is attached): an RX poll thread,
- * like the library's, every 2 ms: a file $DIR/rx is taken (removed) as one
- * received LoRa frame ("rxframe <port>" logged) and the interrupt callback
- * fires; GetIrqStatus answers RX_DONE, GetRxBufferStatus its length,
- * ReadBuffer its bytes, until ClearIrqStatus after the read. One frame at a
- * time: the next rx file is taken only after that clear.
+ * $DIR/rxpoll (present when the RX pin is first read): a thread that receives
+ * for the chip, every 2 ms: a file $DIR/rx is taken (removed) as one LoRa
+ * frame ("rxframe <port>" logged) and the RX pin goes high; GetIrqStatus
+ * answers RX_DONE, GetRxBufferStatus its length, ReadBuffer its bytes, until
+ * ClearIrqStatus after the read. One frame at a time: the next rx file is
+ * taken only after that clear.
  *
  * The SPI side is the SX126x responder of tests/fakes/sx126x_register_model.h
  * in C: status byte OK, registers stored and read back, the packet type kept.
@@ -67,7 +68,7 @@ typedef struct {
     char port[32];
     char serial[16];      /* "" = none */
     int gen;
-    int access, detachfail, badchip, ioerr, failafterrx, unreadable, closefail;
+    int access, detachfail, badchip, ioerr, failafterrx, unreadable, closefail, refuse;
 } stick;
 
 struct loraham_ch341 {
@@ -77,8 +78,7 @@ struct loraham_ch341 {
     int rx_seen;
     uint8_t *regs;
     uint8_t packet_type;
-    /* $DIR/rxpoll: the RX frame and the poll thread (rx_mu guards the frame). */
-    void (*cb)(void);
+    /* $DIR/rxpoll: the RX frame and its thread (rx_mu guards the frame). */
     pthread_mutex_t rx_mu;
     pthread_t rx_thr;
     int rx_thr_on;
@@ -148,6 +148,7 @@ static int read_bus(stick *out)
         s.failafterrx = strstr(flags, "failafterrx") != NULL;
         s.unreadable = strstr(flags, "unreadable") != NULL;
         s.closefail = strstr(flags, "closefail") != NULL;
+        s.refuse = strstr(flags, "refuse") != NULL;
         out[n++] = s;
     }
     fclose(f);
@@ -299,13 +300,14 @@ int loraham_ch341_transceive(loraham_ch341 *d, const uint8_t *out, uint8_t *in, 
 {
     if (gone_or_failing(d))
         return -1;
+    const stick *c = current(d);
     if (len == 0)
         return 0;
     uint8_t op = out[0];
     if (in) {
         memset(in, 0, len);
         if (len > 1)
-            in[1] = 0x22;                         /* STBY_RC, no error */
+            in[1] = c && c->refuse ? 0x2A : 0x22; /* STBY_RC; the command failed, or no error */
     }
     if (op == 0x0E && len > 2) {                  /* WriteBuffer: after the offset, the packet */
         d->tx_first = (char)(out[2] > ' ' && out[2] < 127 ? out[2] : '.');
@@ -368,26 +370,16 @@ int loraham_ch341_transceive(loraham_ch341 *d, const uint8_t *out, uint8_t *in, 
 
 int loraham_ch341_pin_mode(loraham_ch341 *d, uint32_t p, int o) { (void)p; (void)o; return current(d) ? 0 : -1; }
 int loraham_ch341_digital_write(loraham_ch341 *d, uint32_t p, int l) { (void)p; (void)l; return current(d) ? 0 : -1; }
-/* Every input reads LOW but the IRQ pin (D6), which is high while a frame waits. */
-int loraham_ch341_digital_read(loraham_ch341 *d, uint32_t p)
-{
-    if (!current(d))
-        return -1;
-    pthread_mutex_lock(&d->rx_mu);
-    int level = p == 6 && d->rx_pending;
-    pthread_mutex_unlock(&d->rx_mu);
-    return level;
-}
-/* $DIR/rxpoll's thread: one frame from $DIR/rx at a time, then the callback. */
+/* $DIR/rxpoll's thread: one frame from $DIR/rx at a time. */
 static void *rx_poll(void *arg)
 {
     loraham_ch341 *d = arg;
     char path[512];
     snprintf(path, sizeof(path), "%s/rx", dir());
     while (!d->rx_stop) {
-        void (*fire)(void) = NULL;
+        int came = 0;
         pthread_mutex_lock(&d->rx_mu);
-        if (!d->rx_pending && (d->rx_len == 0 || d->rx_read) && d->cb) {
+        if (!d->rx_pending && (d->rx_len == 0 || d->rx_read)) {
             FILE *f = fopen(path, "r");
             if (f) {
                 size_t n = fread(d->rx_buf, 1, sizeof(d->rx_buf), f);
@@ -397,36 +389,42 @@ static void *rx_poll(void *arg)
                     d->rx_len = (int)n;
                     d->rx_pending = 1;
                     d->rx_read = 0;
-                    fire = d->cb;
+                    came = 1;
                 }
             }
         }
         pthread_mutex_unlock(&d->rx_mu);
-        if (fire) {
+        if (came)
             logline("rxframe %s", d->s.port);
-            fire();
-        }
         usleep(2000);
     }
     return NULL;
 }
 
-int loraham_ch341_attach_interrupt(loraham_ch341 *d, uint32_t p, uint32_t m, void (*cb)(void))
+/* Every input reads LOW but the IRQ pin (D6), which is high while a frame waits. */
+int loraham_ch341_digital_read(loraham_ch341 *d, uint32_t p)
 {
-    (void)p; (void)m;
     if (!current(d))
         return -1;
-    pthread_mutex_lock(&d->rx_mu);
-    d->cb = cb;
-    pthread_mutex_unlock(&d->rx_mu);
-    if (!d->rx_thr_on && file_exists("rxpoll")) {
+    if (p == 6 && !d->rx_thr_on && file_exists("rxpoll")) {
         d->rx_stop = 0;
         d->rx_thr_on = pthread_create(&d->rx_thr, NULL, rx_poll, d) == 0;
     }
-    return 0;
+    pthread_mutex_lock(&d->rx_mu);
+    int level = p == 6 && d->rx_pending;
+    pthread_mutex_unlock(&d->rx_mu);
+    return level;
+}
+
+int loraham_ch341_attach_interrupt(loraham_ch341 *d, uint32_t p, uint32_t m, void (*cb)(void))
+{
+    (void)p; (void)m; (void)cb;
+    logline("attach %s", d->s.port);              /* the library's own poll: the daemon must not start it */
+    return current(d) ? 0 : -1;
 }
 int loraham_ch341_detach_interrupt(loraham_ch341 *d, uint32_t p) { (void)d; (void)p; return 0; }
-int loraham_ch341_in_error(loraham_ch341 *d) { return current(d) ? 0 : 1; }
+/* The library sets its flag in its own poll only, and the daemon does not switch that on. */
+int loraham_ch341_in_error(loraham_ch341 *d) { (void)d; return 0; }
 
 /* ---- the monitor ----------------------------------------------------------- */
 

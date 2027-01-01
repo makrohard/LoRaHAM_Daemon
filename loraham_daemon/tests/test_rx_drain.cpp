@@ -219,6 +219,27 @@ static void test_pin_not_read(void)
         expect_int("stick, a failed re-arm waits: the pin is not read", r.hal.level_reads, 0);
     }
     {
+        /* FAILED: read all the same, a pulled stick shows in no other call. */
+        Rig r(Rig::STICK);
+        r.frame_ends(frame(1, 40), 0);
+        radio_controller.health = RADIO_HEALTH_FAILED;
+        radio_controller.rx_rearm_pending.store(true);
+        radio_controller.rx_rearm_next_retry_ms = INT64_MAX;
+        turn();
+        expect_int("stick, FAILED: the pin is read", r.hal.level_reads, 1);
+        expect("stick, FAILED: a high pin counts as no packet", !radio_controller.received.load());
+    }
+    {
+        /* A packet noted just before the radio went to FAILED stays in the chip. */
+        Rig r(Rig::STICK);
+        r.frame_ends(frame(1, 40), 0);
+        radio_controller.received.store(true);
+        radio_controller.health = RADIO_HEALTH_FAILED;
+        turn();
+        expect("stick, FAILED, flag set before: nothing is delivered", delivered({}));
+        expect("stick, FAILED, flag set before: no radio command", r.model.ops.empty());
+    }
+    {
         Rig r(Rig::PI);
         r.frame_ends(frame(1, 40), 0);
         turn();
