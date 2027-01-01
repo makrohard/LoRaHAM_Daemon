@@ -48,6 +48,7 @@
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,7 +83,7 @@ struct loraham_ch341 {
     pthread_mutex_t rx_mu;
     pthread_t rx_thr;
     int rx_thr_on;
-    volatile int rx_stop;
+    atomic_int rx_stop;
     int rx_pending, rx_told, rx_read, rx_len;
     uint8_t rx_buf[256];
 };
