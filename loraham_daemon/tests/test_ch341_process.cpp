@@ -1450,8 +1450,11 @@ static void scenario_rx_with_radio_polling(void)
                 if (c >= 0)
                     close(c);
             });
-            while (n_poll.load() < 3)                 /* the polling runs before the first frame */
+            /* the polling runs before the first frame; its thread may have ended early */
+            const uint64_t warm_end = now_ms() + 5000;
+            while (n_poll.load() < 3 && now_ms() < warm_end)
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            expect("T8b GET RADIO is polled before the first frame", n_poll.load() >= 3);
         }
         std::string acc;
         for (int k = 0; k < N; k++) {
