@@ -35,7 +35,7 @@
   second, in which packets close behind each other can be lost.
 - **Build change:** the USB stick library is `92b68dbdff42` now; source builders with a stick must use this checkout
   (`docs/hardware.md`).
-- **Build change:** RadioLib 8.0.0-121-gfc5c0bb5 (`fc5c0bb5e643`); source builders must use this checkout
+- **Build change:** RadioLib 8.0.0-124-g34459e85 (`34459e85a553`); source builders must use this checkout
   (`docs/hardware.md`). SX1262: a register write the chip refuses is an error now; it was not noticed.
 
 ## 1.8.0
