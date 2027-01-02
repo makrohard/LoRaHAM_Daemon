@@ -149,6 +149,9 @@ happens at prevalidation, so nothing in the command is applied.
 | `ENCODING` | `0`, `1`, `2` | `0` and `2` only; `1` would silently enable whitening instead of Manchester |
 | `CRC` | LoRa CRC off/on | mapped to SX126x CRC length `2` (on) or `0` (off), at boot and on every apply |
 
+The chip gets whole Hz and bit/s. The SX1262's `0.6` and the SX127x's `250` and `32.768` are compared with the rounded
+values, half of `BR` rounded down: `BR=0.5996` is 600 bit/s and passes as `0.6`.
+
 On the SX127x a pair is checked when its `FREQDEV`, or with `OOK=1` its `BR` or `SHAPING`, is set, against the other
 value at that moment, also one from an earlier command: after `BR=300`, send `BR=100 FREQDEV=200`, not
 `FREQDEV=200 BR=100`.

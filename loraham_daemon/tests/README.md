@@ -237,7 +237,7 @@ Lifecycle/helper behavior:
   failed or timed-out command; compared with `tests/golden/radio_rx_verdict.inc`, recorded like
   the register image; independent of the golden, every case must be delivered or dropped as the
   daemon's rule says)
-- `test_radio_units` (`radio_units.h`: every policy-listed LoRa BW and SX126x RXBW to the exact Hz
+- `test_radio_units` (`radio_hz.h`, `radio_units.h`: every policy-listed LoRa BW and SX126x RXBW to the exact Hz
   RadioLib takes, band defaults and FSK values to the nearest Hz, the TCXO voltage table incl.
   crystal and refused voltages, and every SX1262 hardware profile's voltage)
 - `test_cad_monitor_state` (opt-in `CAD=0/1` CONF monitor: single-edge emission, RX-pending must not suppress `CAD=0`, free-confirmation hysteresis/dead band, non-destructive to RX, and latch-reset semantics)

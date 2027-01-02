@@ -1,5 +1,5 @@
 /*
- * radio_units.h: the daemon's MHz / kHz / kbps floats to RadioLib 8's integer
+ * radio_hz.h and radio_units.h: the daemon's MHz / kHz / kbps floats to RadioLib 8's integer
  * Hz / bps, and the TCXO voltage to RadioLib's enum.
  *
  * Every value the daemon's validation accepts from a list (LoRa BW, the

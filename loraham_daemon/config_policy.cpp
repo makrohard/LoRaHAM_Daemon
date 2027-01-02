@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #include "config_value.h"
+#include "radio_hz.h"
 
 /* --- LoRa CONFIG value policy ------------------------------------------- */
 
@@ -215,27 +216,23 @@ bool config_policy_freq_valid_band(float freq_mhz,
  * concrete driver will reject, or "whole-command prevalidation" is a lie
  * (SET MODE=FSK OOK=1 would switch mode and only then fail the key). */
 
-/* RadioLib compares whole Hz and bit/s, rounded as in radio_units.h. */
-static long whole_units(float kilo)
-{
-    return lround((double)kilo * 1e3);
-}
+/* The chips' own BR and FREQDEV limits are tested in whole Hz and bit/s (radio_hz.h), as RadioLib does. */
 
 bool config_policy_fsk_bitrate_valid_family(float br, DaemonChipFamily family)
 {
     /* SX126x rejects bit rates below 0.6 kbps. */
     return config_policy_fsk_bitrate_valid(br) &&
-           (family != DAEMON_CHIP_FAMILY_SX1262 || whole_units(br) >= 600);
+           (family != DAEMON_CHIP_FAMILY_SX1262 || radio_bps_from_kbps(br) >= 600);
 }
 
 bool config_policy_fsk_freqdev_fits_bitrate(float freqdev, float br, DaemonChipFamily family)
 {
-    return family != DAEMON_CHIP_FAMILY_SX127X || whole_units(freqdev) + whole_units(br) / 2 <= 250000;
+    return family != DAEMON_CHIP_FAMILY_SX127X || radio_hz_from_khz(freqdev) + radio_bps_from_kbps(br) / 2 <= 250000;
 }
 
 bool config_policy_fsk_ook_fits_bitrate(int ook, float br)
 {
-    return !ook || whole_units(br) <= 32768;
+    return !ook || radio_bps_from_kbps(br) <= 32768;
 }
 
 bool config_policy_fsk_freqdev_valid_family(float freqdev,
@@ -246,7 +243,7 @@ bool config_policy_fsk_freqdev_valid_family(float freqdev,
 
     /* SX126x rejects positive deviations below 0.6 kHz. */
     if (family == DAEMON_CHIP_FAMILY_SX1262)
-        return freqdev >= 0.6f;
+        return radio_hz_from_khz(freqdev) >= 600;
 
     return true;
 }

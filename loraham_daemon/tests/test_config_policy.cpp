@@ -286,8 +286,10 @@ static void test_family_capabilities(void)
                config_policy_fsk_freqdev_valid_family(0.5f, DAEMON_CHIP_FAMILY_SX127X), 1);
     expect_int("sx1262 freqdev 0.5 rejected",
                config_policy_fsk_freqdev_valid_family(0.5f, DAEMON_CHIP_FAMILY_SX1262), 0);
-    expect_int("sx1262 freqdev 0.6 ok",
-               config_policy_fsk_freqdev_valid_family(0.6f, DAEMON_CHIP_FAMILY_SX1262), 1);
+    expect_int("sx1262 freqdev 0.5994 rejected (599 Hz)",
+               config_policy_fsk_freqdev_valid_family(0.5994f, DAEMON_CHIP_FAMILY_SX1262), 0);
+    expect_int("sx1262 freqdev 0.5996 ok (600 Hz)",
+               config_policy_fsk_freqdev_valid_family(0.5996f, DAEMON_CHIP_FAMILY_SX1262), 1);
     expect_int("sx127x br 0.5 ok",
                config_policy_fsk_bitrate_valid_family(0.5f, DAEMON_CHIP_FAMILY_SX127X), 1);
     expect_int("sx1262 br 0.5994 rejected (599 bit/s)",
