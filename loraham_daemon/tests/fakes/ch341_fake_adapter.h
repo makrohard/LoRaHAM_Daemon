@@ -7,7 +7,7 @@
  * pinned RadioLib run over the REAL Ch341Hal with no USB and no library.
  *
  * It records what a test needs to see -- opens and closes, the last level
- * written per CH341 pin, the interrupt pin and callback -- and injects the two
+ * written per CH341 pin, the starts of the library's poll -- and injects the two
  * failures Ch341Hal must handle: a failing SPI transfer and the library's
  * in_error flag (the poll thread lost the device). `close_log`, when set,
  * gets one line per close() through write(), so a forked child's closes
@@ -40,8 +40,7 @@ struct FakeCh341 {
     int reads = 0;
     int spi_at_reset_done = -1;    /* transfers before RESET (D2) first went LOW then HIGH */
 
-    uint32_t irq_pin = UINT32_MAX;
-    void (*irq_cb)(void) = nullptr;
+    int attaches = 0;              /* starts of the library's own poll */
 
     const char *close_log = nullptr;
     int close_rc = 0;              /* what close returns (-1: deinit refused) */
@@ -115,16 +114,14 @@ static int fake_ch341_digital_read(loraham_ch341 *, uint32_t pin)
     return pin < 8 ? g_fake_ch341.read_raw[pin] : 0;
 }
 
-static int fake_ch341_attach_interrupt(loraham_ch341 *, uint32_t pin, uint32_t, void (*cb)(void))
+static int fake_ch341_attach_interrupt(loraham_ch341 *, uint32_t, uint32_t, void (*)(void))
 {
-    g_fake_ch341.irq_pin = pin;
-    g_fake_ch341.irq_cb = cb;
+    g_fake_ch341.attaches++;
     return 0;
 }
 
 static int fake_ch341_detach_interrupt(loraham_ch341 *, uint32_t)
 {
-    g_fake_ch341.irq_cb = nullptr;
     return 0;
 }
 

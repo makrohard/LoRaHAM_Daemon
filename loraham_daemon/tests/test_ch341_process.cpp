@@ -6,6 +6,8 @@
  *   T1/T3/T11  unplug: RADIO=UNPLUGGED, every client stays, a NEW client is
  *              accepted, framed TX answered RADIO_NOT_READY, no exit
  *   T12        a TX in flight at the unplug gets exactly one TX_RESULT
+ *   FAILED     a radio in FAILED (the chip refused a setting): the daemon still
+ *              notices the unplug, and the stick's return brings READY
  *   T21/BOUND  USBWAIT= and BOUND= follow the runtime: -/-@1-2 when READY,
  *              1-2/- while waiting (gone, other port, a serial stick on the
  *              port, BUSY), back after the return
@@ -22,7 +24,7 @@
  *              on each attempt
  *   RADIO      GET RADIO: T1 the 868 defaults, T5 the values kept while
  *              UNPLUGGED and after the replay; T8b RX frames through the fake's
- *              RX poll thread, with and without GET RADIO polled at 100 Hz
+ *              RX thread, with and without GET RADIO polled at 100 Hz
  *   QUIT       (built as test_ch341_stop, -DCH341_PROCESS_STOP=1)
  *              Q1 QUIT/quit/EXIT/exit: OK, exit 0; Q2 QUIT x: ERR MALFORMED,
  *              running; Q3 a data client reads EOF; Q4 a never-reading CONF
@@ -547,6 +549,31 @@ static void scenario_unplug_and_return(void)
     size_t c = lg.rfind(" close 1-2"), mc = lg.rfind(" mon_close");
     expect("F4 the monitor is closed at shutdown, after the stick", mc != std::string::npos &&
            c != std::string::npos && c < mc);
+}
+
+/* In FAILED the daemon sends the chip nothing, so only the main loop's read of the RX pin can meet
+ * the loss. */
+static void scenario_failed_then_replug(void)
+{
+    reset_dirs();
+    std::string log = g_tmp + "/failed.log";
+    const std::string C = "loraconf868.sock";
+    bus("1-2 SERIAL01 1\n");
+    pid_t pid = start(mesh({}), log);
+    expect("FAILED: READY first", wait_status(C, "RADIO=READY", 8000));
+    bus("1-2 SERIAL01 1 refuse\n");                   /* same connection, the chip refuses commands */
+    const uint64_t end = now_ms() + 8000;
+    bool failed = false;
+    while (!failed && now_ms() < end) {              /* again until the library sees the new bus */
+        conf(C, "SET MODE=FSK", "");
+        failed = status(C).find("RADIO=FAILED") != std::string::npos;
+    }
+    expect("FAILED: a refused setting, the daemon runs on", failed);
+    bus("");
+    expect("FAILED: pulled: RADIO=UNPLUGGED", wait_status(C, "RADIO=UNPLUGGED", 5000));
+    bus("1-2 SERIAL01 2\n");
+    expect("FAILED: plugged in again: RADIO=READY", wait_status(C, "RADIO=READY", 8000));
+    term(pid);
 }
 
 static void scenario_io_fault(void)
@@ -1382,7 +1409,7 @@ static void scenario_radio_across_unplug(void)
 /* T8b: RX while GET RADIO is polled. Identifiable frames (a sequence number
  * each), one at a time (the next only after the previous reached the raw
  * client, so the received flag never coalesces two), through the fake's RX
- * poll thread, the interrupt, the main loop's drain and the broadcast: once
+ * thread, the main loop's read of the RX pin, its drain and the broadcast: once
  * without and once with a client polling GET RADIO at 100 Hz. The same frames
  * in the same order, all delivered; the latency compared between the two runs.
  * Margin: the polled run's median within 15 ms of the unpolled run's (one
@@ -1760,6 +1787,7 @@ static void scenario_background_rflog(void)
     write_text(g_fake + "/rx.tmp", "BG-RFLOG");
     rename((g_fake + "/rx.tmp").c_str(), (g_fake + "/rx").c_str());
     expect("BG the received packet's line is in the RF log file", wait_log(rflog, "ascii=\"BG-RFLOG\"", 3000));
+    expect("BG the library's own poll was never started", !log_has(g_fake + "/log", " attach 1-2"));
     expect("BG the background log holds the daemon's own lines and no RF log line",
            log_has(bglog, "[Daemon] ") && !log_has(bglog, "ascii=\"BG-RFLOG\""));
     /* The daemon is no child of this test: the fake library's log names its pid,
@@ -1973,6 +2001,7 @@ int main(int argc, char *argv[])
     scenario_cli();
     scenario_usb_port();
     scenario_unplug_and_return();
+    scenario_failed_then_replug();
     scenario_io_fault();
     scenario_reinit_failures();
     scenario_radio_error_cli();
