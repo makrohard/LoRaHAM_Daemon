@@ -23,11 +23,9 @@
  *
  * Pins are the CH341's D0..D7: chip select, reset and RXEN are written as
  * GPIO (RadioLib drives CS itself), BUSY and the RX interrupt pin are read:
- * the main loop reads that pin's level (irq_level()) in its turns while the
- * radio is free (daemon_rx_read_irq_level() in daemon_rx.cpp). The library's
- * own poll of it, on a thread of its own, is never switched on: it tells only
- * a change between two polls, and it would ask the stick about 30 times a
- * second more.
+ * the main loop reads that pin's level on every turn (irq_level()). The
+ * library polls it too, on its own thread about 30 times a second, but tells
+ * only a change between two polls, which can miss a packet.
  *
  * The daemon contract is LockingPiHal's (daemon_hal_control.h):
  *   - "bus ready" is the device being open; the stick is its own USB bus, so
@@ -144,21 +142,33 @@ class Ch341Hal : public RadioLibHal, public DaemonHalControl {
         int level = _api->digital_read(_dev, pin);
         if (level < 0) {
             failure("CH341 pin read failed");
-            /* LOW at startup (a bounded RadioLib wait times out, as in
-             * LockingPiHal) and, with unplug-wait armed, for a read that
-             * meets a loss. Otherwise failure() has ended the process. */
+            /* Startup only (failure() does not return once operational): LOW
+             * lets a bounded RadioLib wait time out, as in LockingPiHal. */
             return 0;
         }
         return level ? 1 : 0;
     }
 
-    /* Only the pin is noted, for irq_level(): the stick is asked nothing here. */
-    void attachInterrupt(uint32_t interruptNum, void (*)(void), uint32_t) override
+    void attachInterrupt(uint32_t interruptNum, void (*)(void), uint32_t mode) override
     {
-        if (interruptNum != RADIOLIB_NC)
-            _irq_pin.store(interruptNum);
+        if (interruptNum == RADIOLIB_NC || !ready("attachInterrupt"))
+            return;
+        _irq_pin.store(interruptNum);
+        /* An empty function: the library's call can come after the packet was read, and would
+         * announce it again. Its poll is still wanted: it notices a lost stick (in_error). */
+        if (_api->attach_interrupt(_dev, interruptNum, mode, [] { }) < 0)
+            failure("CH341 interrupt attach failed");
     }
-    void detachInterrupt(uint32_t) override { }
+
+    void detachInterrupt(uint32_t interruptNum) override
+    {
+        if (interruptNum == RADIOLIB_NC || !ready("detachInterrupt"))
+            return;
+        /* The library answers -1 when nothing was attached; RadioLib detaches
+         * before every TX whether or not RX had attached, so that is not an
+         * error here. */
+        (void)_api->detach_interrupt(_dev, interruptNum);
+    }
 
     void delay(RadioLibTime_t ms) override { delayMicroseconds(ms * 1000); }
 
@@ -272,7 +282,7 @@ class Ch341Hal : public RadioLibHal, public DaemonHalControl {
     bool _startupFailed = false;
     bool _operational = false;
     /* Unplug-wait: set from the main loop before READY; _lost may be set by
-     * the TX worker (a failed transfer) or the main loop (irq_level). */
+     * the TX worker (a failed transfer) or the main loop (check_runtime). */
     void (*_on_loss)(void) = nullptr;
     void (*_before_exit)(void) = nullptr;
     std::atomic<bool> _lost{false};

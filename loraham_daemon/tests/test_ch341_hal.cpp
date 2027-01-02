@@ -85,7 +85,8 @@ static RadioRfDefaults lora_defaults(void)
     return def;
 }
 
-static void rx_cb(void) { }
+static int g_rx_cb_calls = 0;
+static void rx_cb(void) { g_rx_cb_calls++; }
 
 /* ---- U4: the radio over the HAL ------------------------------------------ */
 
@@ -114,10 +115,12 @@ static void test_radio_over_ch341(void)
                    g_fake_ch341.spi_at_reset_done, 0);
 
         drv.setPacketReceivedAction(rx_cb);
-        g_fake_ch341.read_raw[PIN_DIO1] = 64;
-        expect_int("RX pin is D6: high there means a packet waits", hal.irq_level(), 1);
-        g_fake_ch341.read_raw[PIN_DIO1] = 0;
-        expect_int("one reader: the library's own poll is not started", g_fake_ch341.attaches, 0);
+        expect_int("RX interrupt on D6", (long)g_fake_ch341.irq_pin, (long)PIN_DIO1);
+        /* The library polls only a pin with a callback, and that is how it notices a lost stick. */
+        expect_int("RX interrupt: the library has a callback", g_fake_ch341.irq_cb != nullptr, 1);
+        if (g_fake_ch341.irq_cb)
+            g_fake_ch341.irq_cb();
+        expect_int("RX interrupt: the library's call does not reach the daemon", g_rx_cb_calls, 0);
 
         expect_int("startReceive succeeds", drv.startReceive(), RADIOLIB_ERR_NONE);
         expect_int("RX: RXEN (D1) HIGH", g_fake_ch341.level[PIN_RXEN], 1);

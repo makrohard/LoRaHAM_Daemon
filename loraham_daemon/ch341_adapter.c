@@ -102,8 +102,7 @@ int loraham_ch341_close(loraham_ch341 *dev)
      * could not be joined, or a call, a poll callback or a USB transfer did
      * not end within the library's deadline); nothing was released and the
      * stick stays open: never free it (the memory stays allocated). The
-     * daemon attaches no callback; a USB transfer that does not end can
-     * still bring this. */
+     * daemon's callbacks only set a flag, so this is a guard. */
     if (pinedio_deinit(&dev->inst) != 0) {
         /* by the library's diagnostic rules (libpinedio-usb-diag.h): never blocks, never ends or stops
          * the caller, errno kept */

@@ -446,20 +446,16 @@ static void daemon_drop_invalid_rx_packet(RadioController *ctrl)
 
 
 /* A HAL without edges in time (the USB stick): a high IRQ pin means a packet waits. Low changes
- * nothing, the channel check may have set the flag. Does not wait for radio_mutex, but the read itself
- * waits for the USB answer. No read while another thread holds the mutex, a send runs, or a READY
- * radio waits to retry a failed re-arm. In FAILED the pin is read with a re-arm waiting too: no other
- * call reaches the stick then, so this one notices that it was pulled. */
+ * nothing, the channel check may have set the flag. Never waits for the radio; not while a send
+ * runs or a failed re-arm waits for its retry. */
 static void daemon_rx_read_irq_level(RadioController *ctrl)
 {
     if (!ctrl->hal_ctl || !ctrl->hal_ctl->irq_by_level())
         return;
 
     std::unique_lock<std::recursive_mutex> radio_lock(ctrl->radio_mutex, std::try_to_lock);
-    const bool ready = radio_controller_ready(ctrl);
-    if (!radio_lock.owns_lock() || ctrl->tx_busy.load() || (ready && ctrl->rx_rearm_pending.load()))
-        return;
-    if (ctrl->hal_ctl->irq_level() && ready)
+    if (radio_lock.owns_lock() && !ctrl->tx_busy.load() && !ctrl->rx_rearm_pending.load() &&
+        ctrl->hal_ctl->irq_level())
         ctrl->received.store(true);
 }
 
@@ -468,12 +464,10 @@ static void daemon_process_radio_band(RadioController *ctrl,
                                       RadioChannelIo *io,
                                       uint8_t (&rx_buf)[buf_SIZE])
 {
-    if (!ctrl->driver)
+    if (!radio_controller_ready(ctrl) || !ctrl->driver)
         return;
 
     daemon_rx_read_irq_level(ctrl);
-    if (!radio_controller_ready(ctrl))
-        return;
 
     // Nothing pending?
     if (!ctrl->received.load())
