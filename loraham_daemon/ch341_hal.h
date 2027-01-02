@@ -23,9 +23,9 @@
  *
  * Pins are the CH341's D0..D7: chip select, reset and RXEN are written as
  * GPIO (RadioLib drives CS itself), BUSY and the RX interrupt pin are read:
- * the main loop reads that pin's level on every turn (irq_level()). The
- * library polls it too, on its own thread about 30 times a second, but tells
- * only a change between two polls, which can miss a packet.
+ * the main loop reads that pin's level while the radio is ready and free
+ * (irq_level()). The library polls it too, on its own thread about 30 times a
+ * second, but tells only a change between two polls, which can miss a packet.
  *
  * The daemon contract is LockingPiHal's (daemon_hal_control.h):
  *   - "bus ready" is the device being open; the stick is its own USB bus, so
@@ -142,8 +142,9 @@ class Ch341Hal : public RadioLibHal, public DaemonHalControl {
         int level = _api->digital_read(_dev, pin);
         if (level < 0) {
             failure("CH341 pin read failed");
-            /* Startup only (failure() does not return once operational): LOW
-             * lets a bounded RadioLib wait time out, as in LockingPiHal. */
+            /* LOW at startup (a bounded RadioLib wait times out, as in
+             * LockingPiHal) and, with unplug-wait armed, for a read that
+             * meets a loss. Otherwise failure() has ended the process. */
             return 0;
         }
         return level ? 1 : 0;

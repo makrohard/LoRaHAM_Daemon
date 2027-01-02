@@ -164,9 +164,9 @@ What differs from a Pi board, and why:
   takes no pin locks and has no status LED. The kernel's chip-select check is skipped. A second
   process cannot take the same stick: the library claims USB interface 0, and a second daemon
   refuses with the `BUSY:` line ([cli.md](cli.md)).
-* **The RX pin is read, not waited for.** The main loop reads it over USB on every turn, about
-  every 10 ms when idle, and takes a waiting packet in the same turn. On an SX127x stick, and in FSK,
-  reception restarts after each packet, so one right behind another can be lost.
+* **The RX pin is read, not waited for.** The main loop reads it over USB while the radio is ready and
+  free, about every 10 ms when idle, and takes a waiting packet in the same turn. On an SX127x stick, and in
+  FSK, reception restarts after each packet, so one right behind another can be lost.
   When an answer stays out for a second, as seen on a Pi Zero under load, the pin is asked once more; when that
   fails too, it is a failed USB call. Meanwhile the main loop stands still, about a second, two when both answers stay
   out, up to four behind the library's own read of the pin: sockets answer later, a send waits, and of packets close
