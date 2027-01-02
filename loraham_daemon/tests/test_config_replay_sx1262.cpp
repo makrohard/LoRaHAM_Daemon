@@ -141,10 +141,17 @@ int main(void)
     expect("LoRa replay: the record is unchanged", config_apply_replay_command() == lora);
     expect("LoRa replay: OCP still 140 mA", again.model.peek(REG_OCP) == OCP_140MA);
 
+    /* Packet type as the chip has it: 1 = LoRa, 0 = FSK. */
+    const uint8_t *packet_type = &again.model.op_bytes[0x8A][0];
+    expect("BR=0.59 is refused, the chip stays in LoRa",
+           apply(again, "SET MODE=FSK BR=0.59", mode2, &out) == CONFIG_APPLY_REJECTED_INVALID &&
+           mode2 == RADIO_MODE_LORA && *packet_type == 1);
+
     /* FSK: every key; the replay switches the mode, which re-runs beginFSK(). */
     expect("MODE=FSK with every FSK key applied",
            apply(again, "SET MODE=FSK FREQ=869.5 POWER=22 BR=9.6 FREQDEV=5 RXBW=58.6 SHAPING=0.5 "
-                        "ENCODING=0 PREAMBLE=24 SYNC=0x2D01", mode2, &out) == CONFIG_APPLY_APPLIED);
+                        "ENCODING=0 PREAMBLE=24 SYNC=0x2D01", mode2, &out) == CONFIG_APPLY_APPLIED &&
+           *packet_type == 0);
     expect("OOK is refused on the SX1262 (no OOK modulator) and so never recorded",
            apply(again, "SET OOK=0", mode2, &out) != CONFIG_APPLY_APPLIED);
     std::string fsk = config_apply_replay_command();

@@ -187,15 +187,15 @@ int main(void)
     expect_str("the applied SF as written", recorded("SF"), "9");
     expect_str("a key never applied has no value", recorded("FREQ"), "(none)");
     apply(r, "SET SF=10 POWER=5", mode);
-    expect_str("last value per key, new keys appended", config_apply_replay_command(),
-               "SET SF=10 BW=125 POWER=5");
+    expect_str("last value per key, in the order last set", config_apply_replay_command(),
+               "SET BW=125 SF=10 POWER=5");
 
     apply(r, "SET GETRSSI=1", mode);
-    expect_str("GETRSSI is not recorded", config_apply_replay_command(), "SET SF=10 BW=125 POWER=5");
+    expect_str("GETRSSI is not recorded", config_apply_replay_command(), "SET BW=125 SF=10 POWER=5");
 
     apply(r, "SET SF=99", mode);
     expect_str("a rejected command is not recorded", config_apply_replay_command(),
-               "SET SF=10 BW=125 POWER=5");
+               "SET BW=125 SF=10 POWER=5");
     expect_str("a rejected value leaves the applied SF", recorded("SF"), "10");
     expect_str("the applied POWER", recorded("POWER"), "5");
 
@@ -203,7 +203,7 @@ int main(void)
     apply(r, "SET SF=11 BW=250", mode);
     r.fail_key.clear();
     expect_str("a key whose apply failed is not recorded (the one before it is)",
-               config_apply_replay_command(), "SET SF=11 BW=125 POWER=5");
+               config_apply_replay_command(), "SET BW=125 POWER=5 SF=11");
 
     apply(r, "SET MODE=FSK BR=9.6", mode);
     expect_str("a MODE switch starts the record over", config_apply_replay_command(),

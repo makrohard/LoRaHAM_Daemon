@@ -1,4 +1,5 @@
 #include "../config_apply.h"
+#include "../config_replay.h"
 #include "../daemon_band.h"
 
 #include <stdio.h>
@@ -370,6 +371,54 @@ static void test_airtime_gate_merged_config(void)
     config_apply_effective_reset();
 }
 
+/* SX127x: FREQDEV + BR/2 up to 250 kHz, OOK with BR up to 32.768 kbps. RadioLib refuses more only
+ * while the value is being set, and that closes the radio; the command is refused before, whole. */
+static void test_fsk_pairs_merged_config(void)
+{
+    static const struct { const char *cmd; bool ok; } steps[] = {
+        { "SET MODE=FSK BR=300 FREQDEV=100", true },
+        { "SET FREQDEV=100.1", false },           /* with the BR of the command before */
+        { "SET FREQDEV=200 BR=100", false },      /* FREQDEV is set while BR is still 300 */
+        { "SET BR=200.001 FREQDEV=150", true },   /* whole bit/s: 200001 / 2 = 100000 */
+        { "SET BR=200.002 FREQDEV=150", false },
+        { "SET BR=100 FREQDEV=200", true },
+        { "SET BR=300", true },                   /* a step on the way, RadioLib takes it ... */
+        { "SET FREQDEV=50", true },               /* ... to this pair */
+        { "SET OOK=1", true },                    /* the same here: BR follows */
+        { "SET BR=32.8", false },
+        { "SET BR=32.7686", false },              /* 32769 bit/s */
+        { "SET BR=32.7684", true },               /* 32768 bit/s */
+        { "SET BR=100 OOK=0", false },            /* BR is set while OOK is still on */
+        { "SET MODE=FSK BR=100", true },          /* MODE starts with OOK off */
+        { "SET OOK=1 BR=100", false },
+        { "SET MODE=FSK OOK=0 BR=100", true },
+        { "SET OOK=1", true },
+        { "SET MODE=LORA OOK=1 BR=300 FREQDEV=200", true },   /* ignored in LoRa */
+    };
+    FakeRadio radio;
+    RadioMode_t mode = RADIO_MODE_LORA;
+    std::atomic<bool> getrssi(false);
+
+    daemon_band_resolve(RADIO_BAND_868);
+    config_apply_effective_reset();
+    config_apply_replay_reset();
+    for (const auto &s : steps) {
+        const int before = radio.call_seq + radio.fsk_apply_count;
+        const ConfigApplyStatus st =
+            parse_and_apply_config_generic(radio, "TEST", s.cmd, mode, getrssi, false);
+        expect_int(s.cmd, st, s.ok ? CONFIG_APPLY_APPLIED : CONFIG_APPLY_REJECTED_INVALID);
+        if (!s.ok)
+            expect_int("  nothing applied", radio.call_seq + radio.fsk_apply_count, before);
+
+        /* The stick was pulled and is back: what was taken is taken again. */
+        config_apply_effective_reset();
+        expect_int("  its replay", parse_and_apply_config_generic(
+                       radio, "TEST", config_apply_replay_command().c_str(), mode, getrssi, false),
+                   CONFIG_APPLY_APPLIED);
+    }
+    config_apply_effective_reset();
+}
+
 /*
  * HW-5, consumer 5: the airtime gate must compute its worst case from the
  * payload the daemon can actually SEND in the PROSPECTIVE mode, via the pure
@@ -545,6 +594,7 @@ int main(int argc, char **argv)
     test_mode_switch_applies_before_explicit_params();
 
     test_airtime_gate_merged_config();
+    test_fsk_pairs_merged_config();
     test_airtime_gate_uses_the_mode_payload_limit();
     test_power_20_without_permission_touches_nothing();
     test_power_20_with_permission_applies();

@@ -107,7 +107,7 @@ logged as ignored and the rest of the command still applies.
 | `CR` | LORA | `5` | integer `5` to `8` (`4/5` to `4/8`) |
 | `CRC` | LORA | `1` | exactly `0` or `1` |
 | `LDRO` | LORA | 433: forced `1`, 868/915: `AUTO` | exactly `AUTO`, `auto`, `0` or `1` |
-| `BR` | FSK | see [Chip-family differences](#chip-family-differences) | strict number `0.5` to `300.0` kbps |
+| `BR` | FSK | see [Chip-family differences](#chip-family-differences) | strict number `0.5` to `300.0` kbps; SX1262 additionally requires `0.6` kbps or more |
 | `FREQDEV` | FSK | see [Chip-family differences](#chip-family-differences) | strict number `>0` to `200.0` kHz; SX1262 additionally requires `0.6` kHz or more |
 | `RXBW` | FSK | see [Chip-family differences](#chip-family-differences) | a value from the active chip family's raster — the two rasters differ, see below |
 | `OOK` | FSK | RadioLib default | SX127x: exactly `0` or `1`; SX1262: every `OOK` key is rejected |
@@ -146,10 +146,14 @@ happens at prevalidation, so nothing in the command is applied.
 
 | Key | SX127x | SX1262 |
 |---|---|---|
-| `FREQDEV` | `>0` to `200.0` kHz | same, plus a `0.6` kHz minimum |
+| `BR` | `0.5` to `300.0` kbps; after `OOK=1` at most `32.768` kbps | `0.6` to `300.0` kbps |
+| `FREQDEV` | `>0` to `200.0` kHz, and `FREQDEV` + half of `BR` at most `250` | `0.6` to `200.0` kHz |
 | `OOK` | `0` or `1` | every `OOK` key rejected, `OOK=0` included — the chip has no OOK modulator, so accepting a no-op setter would report success for a missing capability. The driver's own guard prints `(SX1262: OOK unavailable)` and returns `RADIOLIB_ERR_INVALID_MODULATION` |
 | `ENCODING` | `0`, `1`, `2` | `0` and `2` only; `1` would silently enable whitening instead of Manchester |
 | `CRC` | LoRa CRC off/on | mapped to SX126x CRC length `2` (on) or `0` (off), at boot and on every apply |
+
+On the SX127x a pair is checked when its `FREQDEV`, or with `OOK=1` its `BR`, is set, against the other value at that
+moment, also one from an earlier command: after `BR=300`, send `BR=100 FREQDEV=200`, not `FREQDEV=200 BR=100`.
 
 **FSK mode-switch baseline.** `MODE=FSK` does not land on the band's full boot
 profile — only the frequency comes from the band:

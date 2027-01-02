@@ -10,10 +10,10 @@ static std::vector<std::pair<std::string, std::string>> g_replay_keys;
 
 void config_apply_replay_note(const std::string &key, const std::string &val)
 {
-    for (auto &kv : g_replay_keys) {
-        if (kv.first == key) {
-            kv.second = val;
-            return;
+    for (auto it = g_replay_keys.begin(); it != g_replay_keys.end(); ++it) {
+        if (it->first == key) {
+            g_replay_keys.erase(it);
+            break;
         }
     }
     g_replay_keys.emplace_back(key, val);

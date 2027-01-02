@@ -56,9 +56,13 @@ bool config_policy_freq_valid_band(float freq_mhz,
                                    float min_mhz,
                                    float max_mhz);
 
+bool config_policy_fsk_bitrate_valid_family(float br, DaemonChipFamily family);
 bool config_policy_fsk_freqdev_valid_family(float freqdev,
                                             DaemonChipFamily family);
 bool config_policy_fsk_ook_valid_family(int ook, DaemonChipFamily family);
+/* Two values together, each valid alone. */
+bool config_policy_fsk_freqdev_fits_bitrate(float freqdev, float br, DaemonChipFamily family);
+bool config_policy_fsk_ook_fits_bitrate(int ook, float br);
 bool config_policy_fsk_encoding_valid_family(int encoding,
                                              DaemonChipFamily family);
 

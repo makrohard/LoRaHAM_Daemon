@@ -26,12 +26,12 @@
 /* --- Effective RF config shadow ------------------------------ */
 /*
  * One process, one radio: the CONF apply pipeline is the only runtime
- * configuration path, so this module can track the effective airtime-relevant
- * parameters. Lazy-initialized from the band boot defaults (which ARE the
- * radio state until the first SET); reset to them on every successful MODE
- * switch; updated per key on successful apply. Used to validate the merged
- * (current + command) configuration against the airtime limit BEFORE any
- * hardware side effect.
+ * configuration path, so this module can track the effective parameters that
+ * are limited together (airtime; on the SX127x two FSK pairs). Lazy-initialized
+ * from the band boot defaults (which ARE the radio state until the first SET);
+ * reset to them on every successful MODE switch; updated per key on successful
+ * apply. Used to validate the merged (current + command) configuration against
+ * those limits BEFORE any hardware side effect.
  */
 typedef struct {
     bool set;
@@ -40,6 +40,7 @@ typedef struct {
     int cr;
     int preamble;
     float fsk_br_kbps;
+    int fsk_ook;
     int fsk_preamble_bits;
 } ConfigApplyEffective;
 
@@ -57,6 +58,7 @@ static void config_apply_effective_load_defaults(ConfigApplyEffective *e)
     e->preamble = d->preamble_len;
     /* FSK modem baseline: the switchMode() values. */
     e->fsk_br_kbps = 4.8f;
+    e->fsk_ook = 0;
     e->fsk_preamble_bits = 16;
     e->set = true;
 }
@@ -74,12 +76,13 @@ static ConfigApplyEffective *config_apply_effective(void)
     return &g_effective;
 }
 
-/* Merged worst-case airtime of the command's prospective configuration.
- * Returns false (reject) when it exceeds CONFIG_POLICY_MAX_AIRTIME_MS. */
-static bool config_apply_airtime_ok(const ConfigCommand &parsed,
-                                    RadioMode_t target_mode,
-                                    DaemonChipFamily family,
-                                    const char *tag)
+/* The command's prospective configuration, merged. Returns false (reject) when
+ * its worst-case airtime exceeds CONFIG_POLICY_MAX_AIRTIME_MS or two FSK values
+ * do not fit together. */
+static bool config_apply_merged_ok(const ConfigCommand &parsed,
+                                   RadioMode_t target_mode,
+                                   DaemonChipFamily family,
+                                   const char *tag)
 {
     ConfigApplyEffective merged = *config_apply_effective();
 
@@ -87,6 +90,8 @@ static bool config_apply_airtime_ok(const ConfigCommand &parsed,
     if (!parsed.mode.empty())
         config_apply_effective_load_defaults(&merged);
 
+    bool fits = true;
+    float freqdev = 0.0f;
     for (const auto &kv : parsed.tokens) {
         const std::string &key = kv.first;
         const std::string &val = kv.second;
@@ -103,6 +108,22 @@ static bool config_apply_airtime_ok(const ConfigCommand &parsed,
             config_value_parse_int_exact(val, &merged.fsk_preamble_bits);
         else if (key == "BR")
             config_value_parse_float_exact(val, &merged.fsk_br_kbps);
+        else if (key == "FREQDEV")
+            config_value_parse_float_exact(val, &freqdev);
+        else if (key == "OOK")
+            config_value_parse_bool01_exact(val, &merged.fsk_ook);
+
+        /* As RadioLib does: each pair is tested while this key is set, and only then. */
+        if ((key == "BR" && !config_policy_fsk_ook_fits_bitrate(merged.fsk_ook, merged.fsk_br_kbps)) ||
+            (key == "FREQDEV" &&
+             !config_policy_fsk_freqdev_fits_bitrate(freqdev, merged.fsk_br_kbps, family)))
+            fits = false;
+    }
+
+    if (target_mode == RADIO_MODE_FSK && !fits) {
+        printf("[%s] CONFIG rejected: FREQDEV + BR/2 above 250 kHz, or OOK with BR above 32.768 kbps\n", tag);
+        fflush(stdout);
+        return false;
     }
 
     /* Worst case means the largest packet the daemon can actually SEND in the
@@ -155,6 +176,8 @@ static void config_apply_effective_note_key(RadioMode_t mode,
     } else {
         if (key == "BR")
             config_value_parse_float_exact(val, &e->fsk_br_kbps);
+        else if (key == "OOK")
+            config_value_parse_bool01_exact(val, &e->fsk_ook);
         else if (key == "PREAMBLE")
             config_value_parse_int_exact(val, &e->fsk_preamble_bits);
     }
@@ -197,10 +220,10 @@ ConfigApplyStatus parse_and_apply_config_generic(RadioDriver &radio,
 
     bool hardware_touched = false;
 
-    /* Airtime gate: merged current+command worst case, checked
+    /* Airtime and FSK pairs: merged current+command, checked
      * BEFORE any hardware side effect. */
-    if (!config_apply_airtime_ok(parsed, validation.target_mode,
-                                 radio.chipFamily(), tag))
+    if (!config_apply_merged_ok(parsed, validation.target_mode,
+                                radio.chipFamily(), tag))
         return CONFIG_APPLY_REJECTED_INVALID;
 
     bool printed = false;

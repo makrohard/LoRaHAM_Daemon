@@ -186,7 +186,7 @@ static bool config_validate_fsk_value(const std::string &key,
     if (key == "BR") {
         float br = 0.0f;
         return config_value_parse_float_exact(val, &br) &&
-               config_policy_fsk_bitrate_valid(br);
+               config_policy_fsk_bitrate_valid_family(br, chip_family);
     }
 
     if (key == "FREQDEV") {

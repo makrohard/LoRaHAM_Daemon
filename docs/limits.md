@@ -209,7 +209,10 @@ A `SET` outside these ranges is rejected before any hardware is touched.
 | `POWER` (SX127x board) | `2`–`17` dBm, plus exactly `20` with `--high-power` |
 | `POWER` (SX126x board) | `0`–`20` dBm; `0`–`22` dBm on `meshstick-1262` |
 | `BR` (FSK) | `0.5`–`300` kbps |
-| `FREQDEV` (FSK) | greater than `0` and at most `200` kHz; on an SX126x board additionally at least `0.6` kHz |
+| `FREQDEV` (FSK) | greater than `0` and at most `200` kHz |
+
+Each chip family narrows the FSK values further, some of them together:
+[Chip-family differences](conf-protocol.md#chip-family-differences).
 
 A frequency outside the band window is rejected with the distinct reason
 `off-band frequency (band policy)`.
