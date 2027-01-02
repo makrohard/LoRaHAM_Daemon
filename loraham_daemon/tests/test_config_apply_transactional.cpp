@@ -371,7 +371,7 @@ static void test_airtime_gate_merged_config(void)
     config_apply_effective_reset();
 }
 
-/* SX127x: FREQDEV + BR/2 up to 250 kHz, OOK with BR up to 32.768 kbps. RadioLib refuses more only
+/* SX127x: FREQDEV + BR/2 up to 250 kHz, OOK with BR up to 32.768 kbps and without SHAPING. RadioLib refuses more only
  * while the value is being set, and that closes the radio; the command is refused before, whole. */
 static void test_fsk_pairs_merged_config(void)
 {
@@ -389,6 +389,10 @@ static void test_fsk_pairs_merged_config(void)
         { "SET BR=32.7686", false },              /* 32769 bit/s */
         { "SET BR=32.7684", true },               /* 32768 bit/s */
         { "SET BR=100 OOK=0", false },            /* BR is set while OOK is still on */
+        { "SET SHAPING=0.5 OOK=0", false },       /* the same with SHAPING */
+        { "SET SHAPING=off", true },
+        { "SET OOK=0 SHAPING=0.5", true },
+        { "SET OOK=1", true },                    /* RadioLib takes it in this order */
         { "SET MODE=FSK BR=100", true },          /* MODE starts with OOK off */
         { "SET OOK=1 BR=100", false },
         { "SET MODE=FSK OOK=0 BR=100", true },

@@ -312,7 +312,10 @@ int16_t Sx1262Driver::applyLoraParam(const char *tag,
         std::string norm = config_value_lower_ascii(config_value_trim_ascii(val));
 
         if (norm == "auto") {
+            /* The bit for the current SF and BW goes to the chip with the SF, now and at every later change. */
             state = radio.autoLDRO();
+            if (state == RADIOLIB_ERR_NONE)
+                state = radio.setSpreadingFactor((uint8_t)sf_.load());
             if (state == RADIOLIB_ERR_NONE)
                 printf(" LDRO=\033[92mAUTO\033[0m");
             else

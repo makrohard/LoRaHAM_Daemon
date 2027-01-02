@@ -176,6 +176,21 @@ int main(void)
     expect("FSK replay: the 22 dBm warning again", out.find("WARNING POWER=22") != std::string::npos);
     expect("FSK replay: the record is unchanged", config_apply_replay_command() == fsk);
 
+    /* LDRO=AUTO after a forced value writes the chip's bit at once: byte 4 of SetModulationParams. */
+    Rig ldro;
+    RadioMode_t mode4 = RADIO_MODE_LORA;
+    const uint8_t *bit = &ldro.model.op_bytes[0x8B][3];
+    config_apply_effective_reset();
+    expect("LDRO begin()", ldro.drv.begin(&def) == RADIOLIB_ERR_NONE && *bit == 0);
+    expect("LDRO forced off at SF12 BW125",
+           apply(ldro, "SET SF=12 BW=125 LDRO=0", mode4, &out) == CONFIG_APPLY_APPLIED && *bit == 0);
+    expect("LDRO=AUTO: on, as SF12 BW125 needs it",
+           apply(ldro, "SET LDRO=AUTO", mode4, &out) == CONFIG_APPLY_APPLIED && *bit == 1);
+    expect("LDRO forced on at SF9",
+           apply(ldro, "SET SF=9 LDRO=1", mode4, &out) == CONFIG_APPLY_APPLIED && *bit == 1);
+    expect("LDRO=AUTO: off at SF9",
+           apply(ldro, "SET LDRO=AUTO", mode4, &out) == CONFIG_APPLY_APPLIED && *bit == 0);
+
     printf("\nSummary: ok=%d fail=%d\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

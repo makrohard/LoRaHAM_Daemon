@@ -114,12 +114,8 @@ logged as ignored and the rest of the command still applies.
 | `SHAPING` | FSK | RadioLib default | exactly `off`, `none`, `0.0`, `0.3`, `0.5`, `0.7`, `1.0`, case-insensitive |
 | `ENCODING` | FSK | RadioLib default | SX127x: `0`, `1`, `2`; SX1262: only `0` and `2` |
 
-`AUTO` is not only a flag. RadioLib's `autoLDRO()` sets an internal flag and writes no register,
-and RadioLib writes only on a cache difference — so on a board without a RESET line (Uputronics)
-a forced LDRO bit from a previous run survives in the chip while the cache assumes the power-on
-state. `AUTO` therefore computes the value from the **current** `SF`/`BW`, writes it, and only then
-re-enables RadioLib's automatic tracking, so the register is right immediately **and** follows
-later `SET SF` / `SET BW` commands. An explicit `LDRO=0` or `LDRO=1` still wins and stays fixed.
+`AUTO` writes the value the **current** `SF`/`BW` need to the chip at once and follows later `SET SF` /
+`SET BW` commands. An explicit `LDRO=0` or `LDRO=1` stays fixed.
 
 LDRO is required once the symbol time reaches **16 ms** (`2^SF / BW`), inclusive — 32.8 ms at
 SF12/BW125 needs it, 8.2 ms at SF11/BW250 does not. The same rule feeds the airtime gate.
@@ -149,11 +145,13 @@ happens at prevalidation, so nothing in the command is applied.
 | `BR` | `0.5` to `300.0` kbps; after `OOK=1` at most `32.768` kbps | `0.6` to `300.0` kbps |
 | `FREQDEV` | `>0` to `200.0` kHz, and `FREQDEV` + half of `BR` at most `250` | `0.6` to `200.0` kHz |
 | `OOK` | `0` or `1` | every `OOK` key rejected, `OOK=0` included — the chip has no OOK modulator, so accepting a no-op setter would report success for a missing capability. The driver's own guard prints `(SX1262: OOK unavailable)` and returns `RADIOLIB_ERR_INVALID_MODULATION` |
+| `SHAPING` | after `OOK=1` only `off`, `none` or `0.0` | every listed value |
 | `ENCODING` | `0`, `1`, `2` | `0` and `2` only; `1` would silently enable whitening instead of Manchester |
 | `CRC` | LoRa CRC off/on | mapped to SX126x CRC length `2` (on) or `0` (off), at boot and on every apply |
 
-On the SX127x a pair is checked when its `FREQDEV`, or with `OOK=1` its `BR`, is set, against the other value at that
-moment, also one from an earlier command: after `BR=300`, send `BR=100 FREQDEV=200`, not `FREQDEV=200 BR=100`.
+On the SX127x a pair is checked when its `FREQDEV`, or with `OOK=1` its `BR` or `SHAPING`, is set, against the other
+value at that moment, also one from an earlier command: after `BR=300`, send `BR=100 FREQDEV=200`, not
+`FREQDEV=200 BR=100`.
 
 **FSK mode-switch baseline.** `MODE=FSK` does not land on the band's full boot
 profile — only the frequency comes from the band:

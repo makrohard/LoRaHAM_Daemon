@@ -15,6 +15,7 @@
 #include "config_validate.h"
 #include "radio_rf_defaults.h"
 #include "config_value.h"
+#include "driver_config_print.h"   /* driver_parse_fsk_shaping */
 
 /* --- CONFIG command apply ------------------------------------------------ */
 // Chip-agnostic apply pipeline: parse, validate, MODE via
@@ -27,7 +28,7 @@
 /*
  * One process, one radio: the CONF apply pipeline is the only runtime
  * configuration path, so this module can track the effective parameters that
- * are limited together (airtime; on the SX127x two FSK pairs). Lazy-initialized
+ * are limited together (airtime; on the SX127x three FSK pairs). Lazy-initialized
  * from the band boot defaults (which ARE the radio state until the first SET);
  * reset to them on every successful MODE switch; updated per key on successful
  * apply. Used to validate the merged (current + command) configuration against
@@ -113,15 +114,22 @@ static bool config_apply_merged_ok(const ConfigCommand &parsed,
         else if (key == "OOK")
             config_value_parse_bool01_exact(val, &merged.fsk_ook);
 
+        uint8_t shaping = RADIOLIB_SHAPING_NONE;
+        const char *label = NULL;
+        if (key == "SHAPING")
+            driver_parse_fsk_shaping(val, &shaping, &label);
+
         /* As RadioLib does: each pair is tested while this key is set, and only then. */
         if ((key == "BR" && !config_policy_fsk_ook_fits_bitrate(merged.fsk_ook, merged.fsk_br_kbps)) ||
+            (merged.fsk_ook && shaping != RADIOLIB_SHAPING_NONE) ||
             (key == "FREQDEV" &&
              !config_policy_fsk_freqdev_fits_bitrate(freqdev, merged.fsk_br_kbps, family)))
             fits = false;
     }
 
     if (target_mode == RADIO_MODE_FSK && !fits) {
-        printf("[%s] CONFIG rejected: FREQDEV + BR/2 above 250 kHz, or OOK with BR above 32.768 kbps\n", tag);
+        printf("[%s] CONFIG rejected: FREQDEV + BR/2 above 250 kHz, or OOK with BR above 32.768 kbps or SHAPING\n",
+               tag);
         fflush(stdout);
         return false;
     }
