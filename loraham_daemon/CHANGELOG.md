@@ -37,7 +37,8 @@
   above 250 kHz together with half of the `BR` in force, and a `BR` above 32.768 while `OOK=1`.
 - A 433 MHz stick (SX127x) could stay off for the same reason after it was pulled and plugged in again: its settings
   were sent in the order they were first set. They are sent in the order they were last set now.
-- SX127x: a `SHAPING` other than `off` closed the radio while `OOK=1`. It gets `ERR INVALID` now.
+- SX127x: a `SHAPING` other than `off` closed the radio while `OOK=1`, and `SHAPING=0.7` always did. Both get
+  `ERR INVALID` now.
 - SX1262: `LDRO=AUTO` after `LDRO=0` or `LDRO=1` kept the forced setting until `SF`, `BW` or `CR` was set. It takes
   effect at once now.
 - **Build change:** the USB stick library is `92b68dbdff42` now; source builders with a stick must use this checkout

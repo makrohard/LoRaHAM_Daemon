@@ -288,6 +288,14 @@ static void test_sx1262_capabilities_prevalidated(void)
     validate_family("SET MODE=FSK OOK=1", RADIO_MODE_LORA,
                     DAEMON_CHIP_FAMILY_SX127X, &ok);
     expect_int("sx127x OOK=1 still accepted", ok, 1);
+
+    for (const char *shaping : {"off", "none", "0.0", "0.3", "0.5", "0.7", "1.0"}) {
+        const std::string command = std::string("SET MODE=FSK SHAPING=") + shaping;
+        validate_family(command.c_str(), RADIO_MODE_LORA, DAEMON_CHIP_FAMILY_SX1262, &ok);
+        expect_int(("sx1262 " + command).c_str(), ok, 1);
+        validate_family(command.c_str(), RADIO_MODE_LORA, DAEMON_CHIP_FAMILY_SX127X, &ok);
+        expect_int(("sx127x " + command).c_str(), ok, strcmp(shaping, "0.7") != 0);
+    }
 }
 
 /* --- POWER=20: the boot permission, at the transactional boundary ---------- */

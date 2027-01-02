@@ -111,7 +111,7 @@ logged as ignored and the rest of the command still applies.
 | `FREQDEV` | FSK | see [Chip-family differences](#chip-family-differences) | strict number `>0` to `200.0` kHz; SX1262 additionally requires `0.6` kHz or more |
 | `RXBW` | FSK | see [Chip-family differences](#chip-family-differences) | a value from the active chip family's raster — the two rasters differ, see below |
 | `OOK` | FSK | RadioLib default | SX127x: exactly `0` or `1`; SX1262: every `OOK` key is rejected |
-| `SHAPING` | FSK | RadioLib default | exactly `off`, `none`, `0.0`, `0.3`, `0.5`, `0.7`, `1.0`, case-insensitive |
+| `SHAPING` | FSK | RadioLib default | exactly `off`, `none`, `0.0`, `0.3`, `0.5`, `1.0`, on the SX1262 also `0.7`, case-insensitive |
 | `ENCODING` | FSK | RadioLib default | SX127x: `0`, `1`, `2`; SX1262: only `0` and `2` |
 
 `AUTO` writes the value the **current** `SF`/`BW` need to the chip at once and follows later `SET SF` /
@@ -145,7 +145,7 @@ happens at prevalidation, so nothing in the command is applied.
 | `BR` | `0.5` to `300.0` kbps; after `OOK=1` at most `32.768` kbps | `0.6` to `300.0` kbps |
 | `FREQDEV` | `>0` to `200.0` kHz, and `FREQDEV` + half of `BR` at most `250` | `0.6` to `200.0` kHz |
 | `OOK` | `0` or `1` | every `OOK` key rejected, `OOK=0` included — the chip has no OOK modulator, so accepting a no-op setter would report success for a missing capability. The driver's own guard prints `(SX1262: OOK unavailable)` and returns `RADIOLIB_ERR_INVALID_MODULATION` |
-| `SHAPING` | after `OOK=1` only `off`, `none` or `0.0` | every listed value |
+| `SHAPING` | no `0.7`; after `OOK=1` only `off`, `none` or `0.0` | every listed value |
 | `ENCODING` | `0`, `1`, `2` | `0` and `2` only; `1` would silently enable whitening instead of Manchester |
 | `CRC` | LoRa CRC off/on | mapped to SX126x CRC length `2` (on) or `0` (off), at boot and on every apply |
 

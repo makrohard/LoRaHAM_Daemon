@@ -152,7 +152,8 @@ static bool config_validate_lora_value(const std::string &key,
     return true;
 }
 
-static bool config_validate_fsk_shaping_value(const std::string &val)
+static bool config_validate_fsk_shaping_value(const std::string &val,
+                                              DaemonChipFamily family)
 {
     std::string norm = config_value_lower_ascii(config_value_trim_ascii(val));
 
@@ -166,7 +167,8 @@ static bool config_validate_fsk_shaping_value(const std::string &val)
     return config_value_float_equal(shaping, 0.0f) ||
            config_value_float_equal(shaping, 0.3f) ||
            config_value_float_equal(shaping, 0.5f) ||
-           config_value_float_equal(shaping, 0.7f) ||
+           /* RadioLib has no 0.7 for the SX127x. */
+           (family == DAEMON_CHIP_FAMILY_SX1262 && config_value_float_equal(shaping, 0.7f)) ||
            config_value_float_equal(shaping, 1.0f);
 }
 
@@ -211,7 +213,7 @@ static bool config_validate_fsk_value(const std::string &key,
     }
 
     if (key == "SHAPING")
-        return config_validate_fsk_shaping_value(val);
+        return config_validate_fsk_shaping_value(val, chip_family);
 
     if (key == "ENCODING") {
         int encoding = 0;
