@@ -34,7 +34,9 @@ const char *loraham_ch341_pin(void);
 
 /* Open the first CH341 with this VID/PID (and this 8-character serial when
  * not NULL), claim interface 0 (detaching the kernel's spi-ch341 driver), and
- * leave chip select to the caller. NULL when no device could be opened. */
+ * leave chip select to the caller. NULL when no device could be opened; errno
+ * ENOTRECOVERABLE then means that the failed open could not be undone: this
+ * process keeps the stick claimed until it ends. */
 loraham_ch341 *loraham_ch341_open(uint16_t vid, uint16_t pid, const char *serial);
 
 /* As loraham_ch341_open, but only the device on USB port `port`

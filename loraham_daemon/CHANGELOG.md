@@ -33,6 +33,8 @@
 - A USB stick on a busy Pi Zero: one read of its pin without an answer took the radio off for a second or more, after
   several of them for minutes. The daemon now asks once more before it takes the stick for failed; that costs about a
   second, in which packets close behind each other can be lost.
+- After a daemon with a USB stick was killed, the next one could take old answers in the stick for its own: packets
+  were noticed late or not at all, or the start failed. Old answers are read away before the first question now.
 - These FSK settings closed the radio and get `ERR INVALID` now: on the SX1262 `BR` below 0.6, on the SX127x a `FREQDEV`
   above 250 kHz together with half of the `BR` in force, and a `BR` above 32.768 while `OOK=1`.
 - A 433 MHz stick (SX127x) could stay off for the same reason after it was pulled and plugged in again: its settings
@@ -41,7 +43,7 @@
   `ERR INVALID` now.
 - SX1262: `LDRO=AUTO` after `LDRO=0` or `LDRO=1` kept the forced setting until `SF`, `BW` or `CR` was set. It takes
   effect at once now.
-- **Build change:** the USB stick library is `92b68dbdff42` now; source builders with a stick must use this checkout
+- **Build change:** the USB stick library is `5148b0a353aa` now; source builders with a stick must use this checkout
   (`docs/hardware.md`).
 - **Build change:** RadioLib 8.0.0-124-g34459e85 (`34459e85a553`); source builders must use this checkout
   (`docs/hardware.md`). SX1262: a register write the chip refuses is an error now; it was not noticed.

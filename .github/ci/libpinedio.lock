@@ -1,7 +1,7 @@
 # libch341-spi-userspace (libpinedio-usb) for the USB stick presets: the makrohard fork of pine64's library
 # (pine64 b0694ec8 + the selection, serial and interrupt-pin fixes + pinedio_init_at_port + one joinable poll worker
 # per instance from init to deinit + diagnostics that never block, end or stop the process and a join bounded by deinit's
-# deadline + a pin read without an answer in time asked once more; its main).
+# deadline + a pin read without an answer in time asked once more + old answers read away at the open; its main).
 # build.sh builds lib/libloraham-ch341.so only from a checkout of exactly this commit, unmodified.
 PINEDIO_URL=https://github.com/makrohard/libch341-spi-userspace.git
-PINEDIO_COMMIT=92b68dbdff4219b94dee123cbad86a35281e87ee
+PINEDIO_COMMIT=5148b0a353aaf01026f11fb23ec67ccf1aa67a8e

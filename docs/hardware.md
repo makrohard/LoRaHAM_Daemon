@@ -207,8 +207,9 @@ The daemon drives the stick through libch341-spi-userspace (libpinedio-usb): the
 [`../.github/ci/libpinedio.lock`](../.github/ci/libpinedio.lock). The fork adds to pine64's b0694ec8
 what the stick selection needs: a serial search leaves the other sticks' kernel drivers alone, a stick
 without a serial reports an empty serial, interrupt pins are bounds-checked, one poll thread per open stick
-from open to close, `pinedio_init_at_port` opens one stick by its USB port (`--usb-port`), and a pin read
-without an answer in time is asked once more. Its
+from open to close, `pinedio_init_at_port` opens one stick by its USB port (`--usb-port`), a pin read
+without an answer in time is asked once more, and an open first reads away the answers an earlier program left in
+the stick, as after a kill. Its
 diagnostic lines never block on stderr and never end or stop the daemon; a log file on a stuck filesystem
 stalls them, as it stalls the daemon's own log lines. Also not bounded (theoretical): when another thread
 redirects fd 2 during a line, the library's close of its stderr copy can be the last close of a TCP socket with
@@ -217,7 +218,7 @@ The daemon binary links neither that library nor libusb. Only the USB stick pres
 
     sudo apt install libusb-1.0-0-dev -y
     git clone https://github.com/makrohard/libch341-spi-userspace ~/libch341-spi-userspace
-    git -C ~/libch341-spi-userspace checkout 92b68dbdff4219b94dee123cbad86a35281e87ee
+    git -C ~/libch341-spi-userspace checkout 5148b0a353aaf01026f11fb23ec67ccf1aa67a8e
 
 `build.sh` finds that checkout like RadioLib: `PINEDIO_DIR`, `--pinedio-dir`,
 `~/libch341-spi-userspace`, `~/src/libch341-spi-userspace` or `../libch341-spi-userspace`. It builds

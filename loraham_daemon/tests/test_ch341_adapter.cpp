@@ -88,7 +88,10 @@ static const char *STUB_H =
  * counts every pinedio_digital_write() call with its pin and level (the one
  * init makes itself and any the adapter makes) and every pin-mode call. */
 static const char *STUB_C =
-    "#include \"libpinedio-usb.h\"\n#include <stdlib.h>\n"
+    "#include \"libpinedio-usb.h\"\n#include <stdlib.h>\n#include <stdio.h>\n"
+    /* Linked with --wrap=free: g_freed counts the adapter's free() of the last instance. */
+    "void __real_free(void *p);\nstatic void *g_inst;\nint g_freed;\n"
+    "void __wrap_free(void *p) { if (p && p == g_inst) g_freed++; __real_free(p); }\n"
     "int g_inits, g_deinits, g_mode[8] = {-1,-1,-1,-1,-1,-1,-1,-1};\n"
     "int g_pin_writes, g_spi, g_last_mode = -1, g_last_state = -1, g_write_pin = -1, g_write_level = -1, g_pin_modes;\n"
     "uint16_t pinedio_d_mode, pinedio_d_state;\n"
@@ -96,12 +99,13 @@ static const char *STUB_C =
     "int32_t pinedio_digital_write(struct pinedio_inst *i, uint32_t p, bool a) { (void)i; g_pin_writes++;"
     " g_write_pin = (int)p; g_write_level = a ? 1 : 0;"
     " if (a) pinedio_d_state |= (uint16_t)(1u << p); else pinedio_d_state &= (uint16_t)~(1u << p); return 0; }\n"
-    "int32_t pinedio_init(struct pinedio_inst *i, void *d) { (void)d; g_inits++;"
+    "int32_t pinedio_init(struct pinedio_inst *i, void *d) { (void)d; g_inits++; g_inst = i;"
     " if (getenv(\"STUB_INIT_FAIL_EARLY\")) return -1;"      /* before libusb_init: no reference */
     " libusb_init(NULL);"
     " if (getenv(\"STUB_INIT_FAIL\")) return -2;"            /* no device: reference held */
     " if (getenv(\"STUB_ALLOC_FAIL\")) { i->handle = NULL; return 0; }"   /* deinit + 0 (older library) */
     " if (getenv(\"STUB_ALLOC_FAIL3\")) { i->handle = NULL; return -3; }"  /* a transfer or the worker: reference held */
+    " if (getenv(\"STUB_INIT_KEPT\")) return -4;"
     " i->handle = g_h; i->transfer_out = getenv(\"STUB_NO_TRANSFER\") ? NULL : (void *)g_h;"
     /* pinedio_init ends with pinedio_set_cs(inst, false) (:318) =
      * pinedio_digital_write(0, false) (:371-373): one pin write of the
@@ -158,8 +162,8 @@ static const char *STUB_PORT_C =
  * DRIVER_WALK: a Rule B walk -- seed, open three sticks held at once, report
  * the pins, close all; three cycles, the references after each. */
 static const char *DRIVER_C =
-    "#include <stdio.h>\n#include <stdlib.h>\n#include \"ch341_adapter.h\"\n"
-    "extern int g_inits, g_deinits, g_mode[8], stub_default_refs;\n"
+    "#include <errno.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include \"ch341_adapter.h\"\n"
+    "extern int g_inits, g_deinits, g_mode[8], g_freed, stub_default_refs;\n"
     "extern int g_pin_writes, g_spi, g_last_mode, g_last_state, g_write_pin, g_write_level, g_pin_modes;\n"
     "extern int g_d_reads, g_d_read_pin, g_irq_reads, g_irq_pin;\n"
     "extern int g_diag_calls; extern char g_diag_line[];\n"
@@ -215,12 +219,14 @@ static const char *DRIVER_C =
     "    }\n"
     "    return 0;\n"
     "  }\n"
+    "  errno = 0;\n"
     "  loraham_ch341 *d = loraham_ch341_open(0x1A86, 0x5512, NULL);\n"
-    "  printf(\"open=%s inits=%d deinits=%d mode3=%d mode5=%d\\n\", d ? \"dev\" : \"null\","
-    " g_inits, g_deinits, g_mode[3], g_mode[5]);\n"
+    "  int stays = errno == ENOTRECOVERABLE;\n"
+    "  printf(\"open=%s inits=%d deinits=%d mode3=%d mode5=%d stays=%d\\n\", d ? \"dev\" : \"null\","
+    " g_inits, g_deinits, g_mode[3], g_mode[5], stays);\n"
     "  if (d) { int crc = loraham_ch341_close(d); printf(\"after-close rc=%d deinits=%d diag-calls=%d diag=%s\", crc,"
     " g_deinits, g_diag_calls, g_diag_calls ? g_diag_line : \"-\\n\"); }\n"
-    "  printf(\"refs=%d\\n\", stub_default_refs);\n"
+    "  printf(\"freed=%d refs=%d\\n\", g_freed, stub_default_refs);\n"
     "  return 0;\n}\n";
 
 static std::string run_driver(const char *env, const char *bin = "driver")
@@ -259,7 +265,7 @@ int main(void)
     write_file(g_tmp + "/stub.c", STUB_C);
     write_file(g_tmp + "/driver.c", DRIVER_C);
     std::string stub_dir = src_dir + "/tests/fakes/stub_libusb";
-    std::string cc = "cc -std=gnu11 -Wall -Wextra -I'" + g_tmp + "' -I'" + stub_dir + "' -I'" + src_dir +
+    std::string cc = "cc -std=gnu11 -Wall -Wextra -Wl,--wrap=free -I'" + g_tmp + "' -I'" + stub_dir + "' -I'" + src_dir +
                      "' -DLORAHAM_CH341_PIN='\"stub\"' -o '" + g_tmp + "/driver' '" + g_tmp +
                      "/driver.c' '" + g_tmp + "/stub.c' '" + stub_dir + "/libusb_stub.c' '" +
                      src_dir + "/ch341_adapter.c'";
@@ -317,6 +323,15 @@ int main(void)
     expect("init -3 (a transfer or the poll worker): open returns NULL", fa3.find("open=null") == 0);
     expect("init -3: its libusb reference released", fa3.find("refs=0") != std::string::npos);
 
+    std::string fk = run_driver("STUB_INIT_KEPT=1");
+    expect("init -4 (a transfer still outstanding): open returns NULL", fk.find("open=null") == 0);
+    expect("init -4: the libusb reference is kept", fk.find("refs=1") != std::string::npos);
+    expect("init -4: the memory is not freed", fk.find("freed=0 ") != std::string::npos);
+    expect("init -4: errno says that the stick stays claimed", fk.find(" stays=1\n") != std::string::npos);
+    for (const std::string &undone : { f3, fi, fe, fa, fa3 })
+        expect("another failed open, undone: the memory is freed, errno does not say that it stays",
+               undone.find(" stays=0\n") != std::string::npos && undone.find("freed=1 ") != std::string::npos);
+
     /* A close the library refuses (called on its poll worker): nothing is
      * released, the libusb reference stays, the stick is not freed. */
     std::string fr = run_driver("STUB_DEINIT_REFUSE=1");
@@ -324,7 +339,7 @@ int main(void)
     expect("close refused by deinit: close returns -1 (the daemon keeps it as kept)",
            fr.find("after-close rc=-1 ") != std::string::npos);
     expect("close refused by deinit: the libusb reference is kept (no libusb_exit, no free)",
-           fr.find("refs=1") != std::string::npos);
+           fr.find("freed=0 refs=1") != std::string::npos);
     /* The refusal line goes through the library's diagnostic entry (gate 2 G2-DAEMON142-D: one implementation of
      * the stderr rules, tested in the library), once, with its text; a close that is not refused writes none. */
     expect("close refused by deinit: one line through the library's diagnostic entry",
@@ -334,7 +349,9 @@ int main(void)
     std::string fpr = run_driver("STUB_FAIL_PIN=3 STUB_DEINIT_REFUSE=1");
     expect("pin mode fails and deinit refuses: open returns NULL", fpr.find("open=null") == 0);
     expect("pin mode fails and deinit refuses: nothing freed, the libusb reference kept",
-           fpr.find("refs=1") != std::string::npos);
+           fpr.find("freed=0 refs=1") != std::string::npos);
+    expect("pin mode fails and deinit refuses: errno says that the stick stays claimed",
+           fpr.find(" stays=1\n") != std::string::npos);
 
     std::string ft = run_driver("STUB_NO_TRANSFER=1");
     expect("init 0 with transfer_out NULL: open returns NULL", ft.find("open=null") == 0);
@@ -385,7 +402,7 @@ int main(void)
             break;
         ms.insert(pos, m.line);
         write_file(g_tmp + "/adapter_mut.c", ms.c_str());
-        std::string ccm = "cc -std=gnu11 -Wall -Wextra -I'" + g_tmp + "' -I'" + stub_dir + "' -I'" + src_dir +
+        std::string ccm = "cc -std=gnu11 -Wall -Wextra -Wl,--wrap=free -I'" + g_tmp + "' -I'" + stub_dir + "' -I'" + src_dir +
                           "' -DLORAHAM_CH341_PIN='\"stub\"' -o '" + g_tmp + "/driver_mut' '" + g_tmp +
                           "/driver.c' '" + g_tmp + "/stub.c' '" + stub_dir + "/libusb_stub.c' '" + g_tmp +
                           "/adapter_mut.c'";
@@ -408,7 +425,7 @@ int main(void)
         write_file(pd + "/libpinedio-usb.h", (std::string(STUB_H) + STUB_PORT_H).c_str());
         write_file(pd + "/libpinedio-usb-diag.h", STUB_DIAG_H);
         write_file(pd + "/port_stub.c", STUB_PORT_C);
-        std::string ccp = "cc -std=gnu11 -Wall -Wextra -I'" + pd + "' -I'" + stub_dir + "' -I'" + src_dir +
+        std::string ccp = "cc -std=gnu11 -Wall -Wextra -Wl,--wrap=free -I'" + pd + "' -I'" + stub_dir + "' -I'" + src_dir +
                           "' -DLORAHAM_CH341_PIN='\"stub\"' -o '" + g_tmp + "/driver_port' '" + g_tmp +
                           "/driver.c' '" + g_tmp + "/stub.c' '" + pd + "/port_stub.c' '" + stub_dir +
                           "/libusb_stub.c' '" + src_dir + "/ch341_adapter.c'";

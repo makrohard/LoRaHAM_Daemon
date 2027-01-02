@@ -11,6 +11,7 @@
 
 #include "ch341_adapter.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +26,13 @@
 const char *loraham_ch341_pin(void)
 {
     return LORAHAM_CH341_PIN;
+}
+
+/* A failed open the library could not undo: the stick and the memory stay. */
+static loraham_ch341 *open_kept(void)
+{
+    errno = ENOTRECOVERABLE;
+    return NULL;
 }
 
 /* port NULL: the library's own choice (pinedio_init). */
@@ -47,13 +55,16 @@ static loraham_ch341 *open_dev(uint16_t vid, uint16_t pid, const char *serial, c
      * 0, -2 (no stick, or no device list) and -3 (a transfer or its poll worker
      * could not be set up) mean it was. A 0 without the handle or the OUT
      * transfer is treated as failed too. Every reference taken is released
-     * here or in close, so replugs do not accumulate them. */
+     * here or in close, so replugs do not accumulate them. -4 keeps it and the
+     * memory: a USB transfer is still outstanding and may write there. */
 #ifdef PINEDIO_HAS_INIT_AT_PORT
     int ret = pinedio_init_at_port(&dev->inst, NULL, port);
 #else
     (void)port;
     int ret = pinedio_init(&dev->inst, NULL);
 #endif
+    if (ret == -4)
+        return open_kept();
     if (ret != 0 || !dev->inst.handle || !dev->inst.transfer_out) {
         if (ret != -1)
             libusb_exit(NULL);
@@ -61,18 +72,17 @@ static loraham_ch341 *open_dev(uint16_t vid, uint16_t pid, const char *serial, c
         return NULL;
     }
 
-    /* pinedio_set_option() returns 0 for a known option at the pinned commit
-     * (libpinedio-usb.c:475-480); AUTO_CS is set after init (init resets it),
-     * before any other call on this stick. pinedio_set_pin_mode() returns 0
-     * there (:483-490) but is checked, so a
+    /* pinedio_set_option() returns 0 for a known option at the pinned commit;
+     * AUTO_CS is set after init (init resets it), before any other call on
+     * this stick. pinedio_set_pin_mode() returns 0 there but is checked, so a
      * library change cannot hand out a device whose SPI lines are inputs. */
     pinedio_set_option(&dev->inst, PINEDIO_OPTION_AUTO_CS, 0);
     if (pinedio_set_pin_mode(&dev->inst, 3, 1) < 0 ||
         pinedio_set_pin_mode(&dev->inst, 5, 1) < 0) {
-        if (pinedio_deinit(&dev->inst) == 0) {   /* -1: nothing released: never free it */
-            libusb_exit(NULL);
-            free(dev);
-        }
+        if (pinedio_deinit(&dev->inst) != 0)     /* nothing released: never free it */
+            return open_kept();
+        libusb_exit(NULL);
+        free(dev);
         return NULL;
     }
     return dev;

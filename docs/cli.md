@@ -76,7 +76,9 @@ every 30 min, forever; the step returns to 1 s after 10 min of `RADIO=READY`) in
 Meanwhile `RADIO=UNPLUGGED`: TX and `SET` are refused, every socket stays open. A replug (a USB
 event) re-opens at once. The log has one line per fault and per attempt, and `<stick> back after N
 attempts: RADIO=READY`. If the USB library refuses to close the stick, nothing is opened again and
-every attempt line says `the library kept the old handle: restart the daemon`. `exit`: exit `5`. The SPI boards always exit `5`; an explicit `retry` there is a usage error. `GET STATUS`
+every attempt line says `the library kept the old handle: restart the daemon`. A failed open that it
+cannot undo ends the daemon with exit `5` in both modes
+([deployment.md](deployment.md#exit-codes-and-restart-behaviour)). `exit`: exit `5`. The SPI boards always exit `5`; an explicit `retry` there is a usage error. `GET STATUS`
 shows the mode as `RADIOERR=` and the faults as `USBFAULT=`
 ([conf-protocol.md](conf-protocol.md#get-status)). A USB stick without libusb hotplug runs `exit`; its startup note says so when `retry` was given.
 

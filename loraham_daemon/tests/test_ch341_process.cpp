@@ -1147,6 +1147,37 @@ static void scenario_radio_lines(void)
     term(pid);
 }
 
+/* A failed open the library cannot undo keeps the stick claimed by this process: no further open can
+ * work, so the daemon ends with the code systemd restarts, and the next one is READY. */
+static void ends_after_one_open(pid_t pid, const std::string &log, const std::string &when)
+{
+    int rc = wait_exit(pid, 8000);
+    if (rc == -2)
+        stop(pid);
+    expect((when + ", open not undone: exit 5").c_str(), rc == 5);
+    expect((when + ", open not undone: the log says why").c_str(), log_has(log, "could not be undone"));
+    expect((when + ", open not undone: tried once").c_str(), event_times(pid, "openkept").size() == 1);
+}
+static void scenario_open_kept(void)
+{
+    reset_dirs();
+    const std::string C = "loraconf868.sock", log = g_tmp + "/okept";
+    bus("1-2 SERIAL01 1\n");
+    pid_t pid = start(mesh({}), log + "1.log");
+    expect("open not undone: READY before the unplug", wait_status(C, "RADIO=READY", 8000));
+    bus("");
+    expect("open not undone: unplugged", wait_status(C, "RADIO=UNPLUGGED", 5000));
+    bus("1-2 SERIAL01 2 openkept\n");
+    ends_after_one_open(pid, log + "1.log", "after a replug");
+    ends_after_one_open(start(mesh({}), log + "2.log"), log + "2.log", "at the start");
+    ends_after_one_open(start(mesh({ "--usb-port", "1-2" }), log + "3.log"), log + "3.log", "by port");
+
+    bus("1-2 SERIAL01 2\n");
+    pid = start(mesh({}), log + "4.log");
+    expect("open not undone: the next start is READY", wait_status(C, "RADIO=READY", 8000));
+    term(pid);
+}
+
 /* T6: the library refuses the close: the handle is kept, nothing new opened. */
 static void scenario_retry_kept(void)
 {
@@ -2009,6 +2040,7 @@ int main(int argc, char *argv[])
     scenario_retry_reinit();
     scenario_radio_lines();
     scenario_retry_kept();
+    scenario_open_kept();
     scenario_radio_across_unplug();
     scenario_rx_with_radio_polling();
     scenario_access();

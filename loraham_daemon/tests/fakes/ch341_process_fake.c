@@ -12,7 +12,8 @@
  * first SetRx: lora_init() succeeds, the replay that follows fails),
  * unreadable (a serial index whose string cannot be read), closefail (pine64's
  * deinit refuses: close returns -1, the claim and the handle are kept),
- * refuse (the USB calls work, the chip answers commands with "failed").
+ * refuse (the USB calls work, the chip answers commands with "failed"),
+ * openkept (the open fails and cannot be undone: the claim stays, errno says so).
  *
  * A claim is an flock on $DIR/claim-<port>, so two daemons (and the test) see
  * each other's claims. $DIR/log gets one line per open/close/monitor event with
@@ -46,6 +47,7 @@
  * in C: status byte OK, registers stored and read back, the packet type kept.
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -69,7 +71,7 @@ typedef struct {
     char port[32];
     char serial[16];      /* "" = none */
     int gen;
-    int access, detachfail, badchip, ioerr, failafterrx, unreadable, closefail, refuse;
+    int access, detachfail, badchip, ioerr, failafterrx, unreadable, closefail, refuse, openkept;
 } stick;
 
 struct loraham_ch341 {
@@ -150,6 +152,7 @@ static int read_bus(stick *out)
         s.unreadable = strstr(flags, "unreadable") != NULL;
         s.closefail = strstr(flags, "closefail") != NULL;
         s.refuse = strstr(flags, "refuse") != NULL;
+        s.openkept = strstr(flags, "openkept") != NULL;
         out[n++] = s;
     }
     fclose(f);
@@ -231,9 +234,15 @@ static loraham_ch341 *open_match(const char *serial, const char *port)
             continue;
         if (port && strcmp(bus[i].port, port) != 0)
             continue;
+        if (bus[i].openkept)
+            logline("openkept %s", bus[i].port);     /* every attempt, a refused claim too */
         int fd = claim(bus[i].port);
         if (fd < 0)
             continue;
+        if (bus[i].openkept) {
+            errno = ENOTRECOVERABLE;
+            return NULL;                            /* fd stays open: claimed until the process ends */
+        }
         loraham_ch341 *d = calloc(1, sizeof(*d));
         d->s = bus[i];
         d->lockfd = fd;

@@ -2,6 +2,7 @@
 
 #include <mutex>
 #include <string>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -44,21 +45,32 @@ static bool g_kept = false;
 /* ---- the state machine's operations ---------------------------------------- */
 
 static uint64_t op_now_ms(void);
+static void op_fatal(const char *why);
 
 /* ---- selection operations ------------------------------------------------------ */
 
 static int sel_scan_begin(void) { return g_api->mon_scan_begin(g_mon); }
 static void sel_scan_step(int i, loraham_ch341_scan_item *out) { g_api->mon_scan_step(g_mon, i, out); }
 static void sel_scan_end(void) { g_api->mon_scan_end(g_mon); }
+/* A failed open that the library could not undo keeps the stick claimed, so every further open here
+ * would fail too. Only the end of the process frees it: exit 5, which systemd restarts. */
+static loraham_ch341 *opened(loraham_ch341 *dev)
+{
+    if (!dev && errno == ENOTRECOVERABLE)
+        op_fatal("a failed open of the USB stick could not be undone");
+    return dev;
+}
 static loraham_ch341 *sel_open(const char *serial)
 {
-    return g_api->open((uint16_t)daemon_hw_profile.usb_vid, (uint16_t)daemon_hw_profile.usb_pid,
-                       serial);
+    errno = 0;
+    return opened(g_api->open((uint16_t)daemon_hw_profile.usb_vid,
+                              (uint16_t)daemon_hw_profile.usb_pid, serial));
 }
 static loraham_ch341 *sel_open_port(const char *port)
 {
-    return g_api->open_port((uint16_t)daemon_hw_profile.usb_vid, (uint16_t)daemon_hw_profile.usb_pid,
-                            port);
+    errno = 0;
+    return opened(g_api->open_port((uint16_t)daemon_hw_profile.usb_vid,
+                                   (uint16_t)daemon_hw_profile.usb_pid, port));
 }
 static void sel_close(loraham_ch341 *dev) { g_api->close(dev); }
 static int sel_identity(loraham_ch341 *dev, loraham_ch341_scan_item *out) { return g_api->identity(dev, out); }
